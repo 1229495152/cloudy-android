@@ -33,6 +33,7 @@ import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
 import com.cloudy.music.ui.PlaylistScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -63,11 +64,14 @@ private fun Root() {
         // 横屏 → 竖屏：直接落回竖屏播放详情页，并用淡入过渡（跳过迷你条展开动画）
         LaunchedEffect(landscape) {
             if (lastLandscape != landscape) {
+                lastLandscape = landscape
+                UI.orientationAnimating = true
                 if (!landscape && Player.current != null) {
                     enterByRotation = true
                     UI.nowPlayingOpen = true
                 }
-                lastLandscape = landscape
+                delay(340)
+                UI.orientationAnimating = false
             }
         }
         val canBack = !landscape && (

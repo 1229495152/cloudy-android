@@ -108,19 +108,32 @@ private fun NowPlayingPortrait(
     val scope = rememberCoroutineScope()
     val liked = t.id in Account.likedIds
 
-    var comments by remember(t.id) { mutableStateOf<List<HotComment>>(emptyList()) }
-    var commentsLoaded by remember(t.id) { mutableStateOf(false) }
+    var comments by remember(t.id) {
+        mutableStateOf(if (CommentCache.songId == t.id) CommentCache.comments else emptyList())
+    }
+    var commentsLoaded by remember(t.id) {
+        mutableStateOf(CommentCache.songId == t.id && CommentCache.loaded)
+    }
     LaunchedEffect(t.id, UI.showHotComments) {
         if (!UI.showHotComments) {
             comments = emptyList()
             commentsLoaded = true
             return@LaunchedEffect
         }
+        if (CommentCache.songId == t.id && CommentCache.loaded) {
+            comments = CommentCache.comments
+            commentsLoaded = true
+            return@LaunchedEffect
+        }
         commentsLoaded = false
-        comments = withContext(Dispatchers.IO) {
+        val list = withContext(Dispatchers.IO) {
             runCatching { NetEase.hotComments(t.id, 8) }.getOrDefault(emptyList())
         }
+        comments = list
         commentsLoaded = true
+        CommentCache.songId = t.id
+        CommentCache.comments = list
+        CommentCache.loaded = true
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

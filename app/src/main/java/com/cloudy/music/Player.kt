@@ -76,6 +76,7 @@ object Player {
                 val ly = withContext(Dispatchers.IO) { NetEase.lyric(t.id) }
                 if (gen != playGeneration) return@launch
                 lyric = ly
+                android.util.Log.d(TAG, "lyric lines=${ly.lines.size} wordTimed=${ly.lines.count { it.words.isNotEmpty() }}")
                 if (url == null) {
                     toast = "这首暂时拿不到播放地址（VIP 或版权受限）"
                     playing = false
@@ -185,7 +186,7 @@ object Player {
         tickJob?.cancel()
         tickJob = scope.launch {
             while (true) {
-                delay(16)
+                delay(50)
                 if (playing) {
                     val p = exo?.currentPosition?.toLong() ?: positionMs
                     if (p >= 0) positionMs = p

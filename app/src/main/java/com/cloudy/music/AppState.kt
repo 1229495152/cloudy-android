@@ -71,6 +71,8 @@ object UI {
     var carPlaylistIds by mutableStateOf<Set<Long>>(emptySet())
     /** 横屏歌单栏挑选页。 */
     var carPlaylistPickerOpen by mutableStateOf(false)
+    /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */
+    var orientationAnimating by mutableStateOf(false)
 
     /** 首页搜索抽屉。 */
     var searchOpen by mutableStateOf(false)
@@ -78,6 +80,13 @@ object UI {
     /** 主题换色圆形扩散的起点（根坐标），null 表示不在扩散中。 */
     var revealOrigin by mutableStateOf<Offset?>(null)
     var revealToDark by mutableStateOf<Boolean?>(null)
+}
+
+/** 热评缓存：横竖屏来回切时不再重新拉取/闪空，头像也能从封面内存缓存直接命中。 */
+object CommentCache {
+    var songId: Long = -1L
+    var comments: List<HotComment> = emptyList()
+    var loaded: Boolean = false
 }
 
 /** 首页搜索的状态（历史 / 热搜 / 猜你喜欢 / 结果）。 */

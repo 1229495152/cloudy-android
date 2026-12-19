@@ -126,8 +126,7 @@ fun CloudyApp() {
                     targetState = wide,
                     transitionSpec = {
                         if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
-                        else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
-                            scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.95f) togetherWith
+                        else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) togetherWith
                             fadeOut(tween(MotionTokens.PANE, easing = MotionTokens.ease))
                     },
                     label = "orientationMode",

@@ -45,9 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.cloudy.music.CloudySans
+import com.cloudy.music.LyricWord
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
 import com.cloudy.music.R
+import com.cloudy.music.UI
 import kotlinx.coroutines.isActive
 import kotlin.math.exp
 
@@ -128,8 +130,10 @@ fun CenteredLyrics(
                 val line = lines[i]
                 if (offset == 0) {
                     val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
+                    val display = if (line.words.isNotEmpty()) line.words.joinToString("") { it.text } else line.text
                     SweepLine(
-                        text = line.text,
+                        text = display,
+                        words = line.words,
                         size = activeSize,
                         alpha = activeAlpha,
                         startMs = line.timeMs,
@@ -157,28 +161,39 @@ fun CenteredLyrics(
 }
 
 @Composable
-private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, nextMs: Long) {
-    // Cloudy paintSweep 的原生实现：一整行文字只用一次 Canvas.drawText，
-    // Paint 上挂 LinearGradient（亮 → 柔边 → 暗），边界随平滑时钟逐帧移动。
-    // 不再叠两层文字、不再离屏 DstIn，每帧只有一次文字绘制，避免卡顿。
+private fun SweepLine(
+    text: String,
+    words: List<LyricWord>,
+    size: Int,
+    alpha: Float,
+    startMs: Long,
+    nextMs: Long,
+) {
+    // Cloudy paintSweep 思路：一整行只 drawText 一次，Paint 挂 LinearGradient（亮→柔边→暗）；
+    // 有 YRC 逐字时间时，边界按“当前字 + 该字内进度”移动，唱到哪个字亮到哪个字。
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val typeface = remember(ctx) {
         runCatching { ResourcesCompat.getFont(ctx, R.font.noto_sans_sc_bold) }.getOrNull()
             ?: android.graphics.Typeface.DEFAULT_BOLD
     }
-    val progress = remember(text, startMs, nextMs) { mutableFloatStateOf(0f) }
+    val posState = remember(text, startMs, nextMs) { mutableFloatStateOf(startMs.toFloat()) }
     val playing = Player.playing
     LaunchedEffect(text, startMs, nextMs, playing) {
-        fun calc(pos: Double): Float =
-            (((pos - startMs) / (nextMs - startMs).coerceAtLeast(1)).toFloat()).coerceIn(0f, 1f)
-        val init = LyricClock.frame(System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing)
-        progress.floatValue = calc(init)
+        posState.floatValue = LyricClock.frame(
+            System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing,
+        ).toFloat()
         if (!playing) return@LaunchedEffect
+        // 与 Cloudy 一样把跟唱高光封顶在约 60fps，120Hz 屏上不浪费一半帧。
+        var lastUpdate = 0L
         while (isActive) {
             withFrameNanos { ns ->
-                val pos = LyricClock.frame(ns, Player.current?.id ?: -1L, Player.positionNow(), true)
-                progress.floatValue = calc(pos)
+                if (!UI.orientationAnimating && (lastUpdate == 0L || ns - lastUpdate >= 15_500_000L)) {
+                    lastUpdate = ns
+                    posState.floatValue = LyricClock.frame(
+                        ns, Player.current?.id ?: -1L, Player.positionNow(), true,
+                    ).toFloat()
+                }
             }
         }
     }
@@ -196,6 +211,16 @@ private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, next
             p
         }
         val textWidth = remember(text, paint) { paint.measureText(text) }
+        // 每个字在整行里的累计右边界（px），只在歌词/字号/宽度变化时算一次。
+        val wordEnds = remember(text, words, paint) {
+            val ends = FloatArray(words.size)
+            var acc = 0f
+            for (i in words.indices) {
+                acc += paint.measureText(words[i].text)
+                ends[i] = acc
+            }
+            ends
+        }
         Canvas(Modifier.fillMaxWidth().height(lineHeightDp)) {
             val w = this.size.width
             val h = this.size.height
@@ -206,8 +231,34 @@ private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, next
             val left = (w - textWidth) / 2f
             val fm = paint.fontMetrics
             val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
-            val p = progress.floatValue.coerceIn(0f, 1f)
-            val boundary = left + textWidth * p
+            val pos = posState.floatValue
+
+            // 边界位置：有逐字时间用字，否则按整行线性。
+            val boundaryOffset: Float = if (words.isNotEmpty() && wordEnds.isNotEmpty()) {
+                var x = 0f
+                var found = false
+                for (i in words.indices) {
+                    val word = words[i]
+                    val endX = wordEnds[i]
+                    val startX = if (i == 0) 0f else wordEnds[i - 1]
+                    val s = word.startMs.toFloat()
+                    val e = word.endMs.toFloat()
+                    if (pos < s) { x = startX; found = true; break }
+                    if (pos <= e) {
+                        val f = ((pos - s) / (e - s).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        x = startX + (endX - startX) * f
+                        found = true
+                        break
+                    }
+                    x = endX
+                }
+                if (!found) x = wordEnds.lastOrNull() ?: textWidth
+                x.coerceIn(0f, textWidth)
+            } else {
+                val frac = ((pos - startMs) / (nextMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+                textWidth * frac
+            }
+            val boundary = left + boundaryOffset
             val feather = (paint.textSize * 0.30f).coerceAtLeast(1f)
             var s = ((boundary - feather / 2f - left) / textWidth).coerceIn(0f, 1f)
             var e = ((boundary + feather / 2f - left) / textWidth).coerceIn(0f, 1f)

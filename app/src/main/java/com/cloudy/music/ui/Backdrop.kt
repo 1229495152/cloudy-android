@@ -74,14 +74,16 @@ fun Backdrop(style: BackdropStyle, tint: Color, playing: Boolean) {
 
     // 性能：不是每个 vsync 都重绘整张 2640×1080 着色器。
     // 低端车机 20fps、普通设备 30fps；暂停/动效关时完全不跑帧循环。
-    val fps = when {
-        lowEnd -> 24
-        UI.motion == MotionLevel.LITE -> 30
-        else -> 60
+    // 背景是抽象流体，30fps 足够顺滑；把 GPU 留给歌词扫光、封面位移和页面过渡。
+    val baseFps = when {
+        lowEnd -> 20
+        UI.motion == MotionLevel.LITE -> 24
+        else -> 30
     }
+    val fps = if (UI.orientationAnimating) 0 else baseFps
     var drift by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(playing, useShader, fps) {
-        if (!playing || !useShader) return@LaunchedEffect
+        if (!playing || !useShader || fps <= 0) return@LaunchedEffect
         // 用 delay 定时更新，而不是每个 vsync 都 withFrameNanos：
         // 不拖住 Recomposer 的帧循环，手指滑动/按钮动画仍可按屏幕刷新率走 120fps。
         val intervalMs = (1000L / fps).coerceAtLeast(8L)

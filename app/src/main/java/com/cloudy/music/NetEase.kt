@@ -12,7 +12,9 @@ data class Track(
     val durationMs: Long,
 )
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricWord(val startMs: Long, val endMs: Long, val text: String)
+
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 data class LyricDoc(val lines: List<LyricLine>, val raw: String) {
     /** 当前行下标：最后一个 timeMs <= pos 的行。 */
@@ -169,7 +171,119 @@ object NetEase {
     fun lyric(id: Long): LyricDoc {
         val j = get("/api/song/lyric?id=$id&lv=-1&kv=-1&tv=-1")
         val raw = j.optJSONObject("lrc")?.optString("lyric") ?: ""
-        return LyricDoc(parseLrc(raw), raw)
+        var lines = parseLrc(raw)
+        // 逐字歌词 YRC（Cloudy 用来做“唱到哪个字亮到哪个字”）
+        val yrcRaw = runCatching {
+            val data = JSONObject()
+                .put("id", id).put("cp", false).put("tv", 0).put("lv", 0).put("rv", 0)
+                .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0)
+            eapiPost("/api/song/lyric/v1", data).json.optJSONObject("yrc")?.optString("lyric") ?: ""
+        }.getOrDefault("")
+        if (yrcRaw.isNotBlank()) {
+            lines = attachYrc(lines, parseYrc(yrcRaw))
+        }
+        // 没有 YRC 逐字时间的行，照 Cloudy lyrics.SpreadWords 按字数把整行时间均摊成“逐字”时间，
+        // 这样普通 LRC 歌也能做到唱到哪个字亮到哪个字（近似节拍）。
+        lines = lines.mapIndexed { i, line ->
+            if (line.words.isNotEmpty()) line
+            else {
+                val end = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
+                line.copy(words = spreadWords(line.text, line.timeMs, end))
+            }
+        }
+        return LyricDoc(lines, raw)
+    }
+
+    /** Cloudy lyrics.SpreadWords 的移植：CJK 每字一词，拉丁按连续串成词，取整行 85% 时长按字数分配。 */
+    fun spreadWords(text: String, start: Long, end: Long): List<LyricWord> {
+        val words = ArrayList<String>()
+        val cur = StringBuilder()
+        fun flush() { if (cur.isNotEmpty()) { words.add(cur.toString()); cur.clear() } }
+        fun isCjk(c: Char): Boolean {
+            val b = Character.UnicodeBlock.of(c)
+            return b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+                b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A ||
+                b == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS ||
+                b == Character.UnicodeBlock.HIRAGANA ||
+                b == Character.UnicodeBlock.KATAKANA ||
+                b == Character.UnicodeBlock.HANGUL_SYLLABLES ||
+                b == Character.UnicodeBlock.HANGUL_JAMO
+        }
+        for (c in text) {
+            when {
+                c.isWhitespace() -> { if (cur.isNotEmpty()) { cur.append(' '); flush() } }
+                isCjk(c) -> { flush(); words.add(c.toString()) }
+                else -> cur.append(c)
+            }
+        }
+        flush()
+        if (words.isEmpty()) return emptyList()
+        val total = words.sumOf { it.trim().length }.coerceAtLeast(1)
+        val span = ((end - start).coerceAtLeast(1) * 0.85).toLong()
+        val out = ArrayList<LyricWord>(words.size)
+        var at = start
+        for (w in words) {
+            val d = (span * w.trim().length / total).coerceAtLeast(1)
+            out.add(LyricWord(at, at + d, w))
+            at += d
+        }
+        return out
+    }
+
+    /** 解析 NetEase YRC：`[start,dur](wordStart,wordDur,0)字...`，字的时间是绝对毫秒。 */
+    fun parseYrc(raw: String): List<LyricLine> {
+        val out = ArrayList<LyricLine>()
+        val head = Regex("^\\[(\\d+),(\\d+)\\]")
+        val wordRe = Regex("\\((\\d+),(\\d+),\\d+\\)([^(]*)")
+        for (line in raw.split('\n')) {
+            val t = line.trim()
+            val hm = head.find(t) ?: continue
+            val lineStart = hm.groupValues[1].toLong()
+            val body = t.substring(hm.range.last + 1)
+            val words = ArrayList<LyricWord>()
+            for (m in wordRe.findAll(body)) {
+                val ws = m.groupValues[1].toLong()
+                val wd = m.groupValues[2].toLong()
+                val text = m.groupValues[3]
+                if (text.isBlank()) {
+                    if (words.isNotEmpty()) {
+                        val last = words[words.size - 1]
+                        words[words.size - 1] = last.copy(text = last.text + " ")
+                    }
+                } else {
+                    words.add(LyricWord(ws, ws + wd, text))
+                }
+            }
+            if (words.isNotEmpty()) {
+                out.add(LyricLine(lineStart, words.joinToString("") { it.text }.trim(), words))
+            }
+        }
+        out.sortBy { it.timeMs }
+        return out
+    }
+
+    /** 把 YRC 的逐字时间按时间戳挂到 LRC 行上；没有匹配到的行保持无字时间。 */
+    private fun attachYrc(lines: List<LyricLine>, yrc: List<LyricLine>): List<LyricLine> {
+        if (yrc.isEmpty()) return lines
+        val used = BooleanArray(yrc.size)
+        return lines.map { line ->
+            var best = -1
+            var bestDiff = Long.MAX_VALUE
+            yrc.forEachIndexed { i, y ->
+                if (!used[i]) {
+                    val d = kotlin.math.abs(y.timeMs - line.timeMs)
+                    if (d < bestDiff) { bestDiff = d; best = i }
+                }
+            }
+            if (best >= 0 && bestDiff <= 1000) {
+                used[best] = true
+                val y = yrc[best]
+                line.copy(
+                    text = if (y.text.isNotBlank()) y.text else line.text,
+                    words = y.words,
+                )
+            } else line
+        }
     }
 
     /** 播放地址（可能为 null：VIP 歌曲不给）。level: standard/higher/exhigh/lossless/hires/jymaster

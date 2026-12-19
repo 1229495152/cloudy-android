@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.0.1
+**作者：白菜不是Cabbage** · v2.0.2
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,12 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.0.2 新增
+
+- **逐字歌词**：`NetEase.lyric` 在 LRC 之外请求 EAPI `/api/song/lyric/v1` 的 `yrc`（逐字时间），`parseYrc` 解析 `(start,dur,0)字`，按时间戳挂到 LRC 行；没有 YRC 的歌用 Cloudy `lyrics.SpreadWords` 移植算法按字数把整行 85% 时长均摊到每个 CJK 字 / 拉丁词，普通 LRC 也能逐字亮；`SweepLine` 按当前字 + 字内进度计算渐变边界，长句自动单行缩放；实测《成全》59/59 行都有逐字时间
+- **性能**：歌词扫光封顶 60fps（120Hz 屏不再每帧刷）；动态背景 FULL 60→30fps、LITE 30→24、lowEnd 24→20；`Player.startTick` 50ms；歌单详情推拉/横竖屏切换的 340ms 内暂停动态背景与歌词刷新；旋转过渡由缩放淡入改成纯 280ms 交叉淡入，避免两个全屏层同时缩放
+- **横竖屏切换不再闪热评**：新增 `CommentCache`（按 songId 缓存热评列表与加载状态），竖屏播放页重建时同步取缓存；头像用封面内存缓存同步命中，旋转回竖屏不再空/黑闪
 
 ## v2.0.1 新增
 

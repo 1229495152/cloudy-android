@@ -87,6 +87,15 @@ fun CarModeScreen() {
     }
 
     var detailOpen by remember { mutableStateOf(false) }
+    var detailAnimSeen by remember { mutableStateOf(false) }
+    // 歌单详情推拉期间暂停动态背景与歌词刷新，GPU/CPU 全给宽度动画
+    LaunchedEffect(detailOpen) {
+        if (detailAnimSeen) {
+            UI.orientationAnimating = true
+            kotlinx.coroutines.delay(320)
+            UI.orientationAnimating = false
+        } else detailAnimSeen = true
+    }
     var selected by remember { mutableStateOf<CarList?>(null) }
     var songs by remember { mutableStateOf<Map<Long, List<Track>>>(emptyMap()) }
     var songsLoading by remember { mutableStateOf(false) }
