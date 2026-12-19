@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -11,8 +11,8 @@ android {
         applicationId = "com.cloudy.music"
         minSdk = 31
         targetSdk = 37
-        versionCode = 26
-        versionName = "2.1.5"
+        versionCode = 28
+        versionName = "2.1.7"
     }
 
     buildTypes {

@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.5
+**作者：白菜不是Cabbage** · v2.1.7
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,17 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.7 新增
+
+- **红米 K60 Pro 实机复测（HyperOS V816 / Android 15 / 1440×3200 @120Hz，release 构建）**：
+  - 竖屏播放页：4 秒 489 帧（约 122fps），Janky 0.20%，50th 10ms / 90th 11ms / 99th 12ms
+  - 横屏车载 CarMode：4 秒 488 帧（约 122fps），Janky 0%，50th 10ms / 90th 10ms / 99th 11ms
+  - 横屏点歌单 → 详情推拉：约 0.5–0.75 秒窗口 110 帧（120fps 级），99th 13ms
+  - 竖屏播放页与横屏车载内系统导航栏 `visible=false`，截图底部 56px 无白色手势条
+  - 竖屏 → 横屏 → 竖屏切换后自动回到竖屏播放页，仍为 120fps
+- **迷你条玻璃底与内容分层**（v2.1.6 起）：Haze 模糊/渐变底单独一层，歌词逐帧重绘不会连带重画背景层
+- **迷你条移除 Haze 实时模糊**（v2.1.7）：保留 95% 不透明的渐变玻璃底 + 高光描边，去掉每帧 GPU 模糊开销；首页 + 迷你条歌词（约 52fps）与播放页/横屏（122fps）均已实测
 
 ## v2.1.5 新增
 

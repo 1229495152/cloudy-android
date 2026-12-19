@@ -86,12 +86,6 @@ import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
 import com.cloudy.music.RootTab
 import com.cloudy.music.UI
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.isActive
 
 @Composable
@@ -133,18 +127,14 @@ fun CloudyApp() {
                         // 横屏：超级沉浸车载模式（歌单侧栏 + 封面 + 歌词，没有其他元素）
                         CarModeScreen()
                     } else {
-                        val hazeState = rememberHazeState()
-                        val blurStyle = remember { HazeBlurStyle { blurRadius(18.dp) } }
                         Box(Modifier.fillMaxSize().drawWithContent {
-                            // 播放页完全展开并盖住底层后，跳过首页 / 迷你条 / 底栏的绘制与 Haze 模糊
+                            // 播放页完全展开并盖住底层后，跳过首页 / 迷你条 / 底栏的绘制
                             if (!(UI.nowPlayingOpen && UI.npSettled)) drawContent()
                         }) {
-                            Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
-                                PageHost(Modifier.fillMaxSize())
-                            }
+                            PageHost(Modifier.fillMaxSize())
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                                 // 迷你条始终保留在底层：播放页从它展开/收回时，两端的画面完全重合，移除覆盖层不闪
-                                MiniPlayerBar(hazeState, blurStyle)
+                                MiniPlayerBar()
                                 BottomNav()
                             }
                         }
@@ -271,11 +261,9 @@ private fun NavItem(spec: NavSpec, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifier: Modifier = Modifier) {
+private fun MiniPlayerBar(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val t = Player.current
-    val ctx = LocalContext.current
-    val lowEnd = remember { isLowEndDevice(ctx) }
     androidx.compose.animation.AnimatedVisibility(
         visible = t != null,
         modifier = modifier,
@@ -305,41 +293,47 @@ private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifi
             start = Offset(0f, 0f),
             end = Offset(1200f, 260f),
         )
-        Row(
+        // 发光/毛玻璃底单独一层：歌词逐帧重绘时不会连带重画玻璃底
+        Box(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .onGloballyPositioned { MiniGeom.bar = it.boundsInRoot() }
-                .graphicsLayer { scaleX = press; scaleY = press }
-                .clip(shape)
-                .then(if (lowEnd) Modifier else Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle))
-                .background(glassFill)
-                .border(1.dp, glassEdge, shape)
-                .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .graphicsLayer { scaleX = press; scaleY = press },
         ) {
-            Box(Modifier.onGloballyPositioned { MiniGeom.cover = it.boundsInRoot() }) {
-                CoverImage(track.cover, 42.dp, 13)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(
-                Modifier.widthIn(max = 120.dp).onGloballyPositioned { MiniGeom.title = it.boundsInRoot() },
+            Box(
+                Modifier.matchParentSize().clip(shape)
+                    .background(glassFill)
+                    .border(1.dp, glassEdge, shape),
+            )
+            Row(
+                Modifier.fillMaxWidth().clip(shape)
+                    .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Label(track.name, 13, FontWeight.Medium, p.text, maxLines = 1, letterSpacing = (-0.1).sp)
-                Label(track.artists, 11, FontWeight.Normal, p.muted, maxLines = 1)
+                Box(Modifier.onGloballyPositioned { MiniGeom.cover = it.boundsInRoot() }) {
+                    CoverImage(track.cover, 42.dp, 13)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    Modifier.widthIn(max = 120.dp).onGloballyPositioned { MiniGeom.title = it.boundsInRoot() },
+                ) {
+                    Label(track.name, 13, FontWeight.Medium, p.text, maxLines = 1, letterSpacing = (-0.1).sp)
+                    Label(track.artists, 11, FontWeight.Normal, p.muted, maxLines = 1)
+                }
+                Spacer(Modifier.width(10.dp))
+                MiniLyricLine(
+                    Modifier.weight(1f).height(34.dp).onGloballyPositioned { MiniGeom.lyric = it.boundsInRoot() }
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "播放/暂停",
+                    tint = p.text,
+                    modifier = Modifier.size(30.dp)
+                        .onGloballyPositioned { MiniGeom.play = it.boundsInRoot() }
+                        .clickable { Player.toggle() },
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            MiniLyricLine(
-                Modifier.weight(1f).height(34.dp).onGloballyPositioned { MiniGeom.lyric = it.boundsInRoot() }
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "播放/暂停",
-                tint = p.text,
-                modifier = Modifier.size(30.dp)
-                    .onGloballyPositioned { MiniGeom.play = it.boundsInRoot() }
-                    .clickable { Player.toggle() },
-            )
         }
     }
 }
