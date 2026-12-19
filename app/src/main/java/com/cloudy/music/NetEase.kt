@@ -160,15 +160,15 @@ object NetEase {
 
     // ------------------------------------------------------------------ 登录
 
-    /** 1) 拿登录二维码的 unikey → 二维码内容为 https://music.163.com/login?codekey=<key> */
+    /** 1) 拿登录二维码的 unikey → 二维码内容为 https://music.163.com/login?codekey=<key>（type 必须用 3，与 Cloudy / NeteaseCloudMusicApi 一致） */
     fun qrUnikey(): String {
-        val j = get("/api/login/qrcode/unikey?type=1", withCookie = false)
+        val j = get("/api/login/qrcode/unikey?type=3", withCookie = false)
         return j.optString("unikey")
     }
 
     /** 2) 轮询扫码结果：800 过期，801 等待扫码，802 已扫码待确认，803 成功（同时带上 Set-Cookie）。 */
     fun qrPoll(key: String): QrPoll {
-        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=1&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=3&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 12000; readTimeout = 15000
             setRequestProperty("Referer", "https://music.163.com/")
@@ -180,7 +180,7 @@ object NetEase {
             val code = j.optInt("code")
             var cookie = ""
             if (code == 803) {
-                val set = conn.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value }
+                val set = conn.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }.flatMap { it.value }
                 val sb = StringBuilder()
                 for (line in set) for (part in line.split(";")) {
                     val kv = part.trim()

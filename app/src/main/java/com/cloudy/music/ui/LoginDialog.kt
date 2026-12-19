@@ -33,6 +33,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -86,30 +87,40 @@ fun LoginDialog(onClose: () -> Unit) {
 
     LaunchedEffect(Unit) { startQr() }
 
-    // 轮询
-    LaunchedEffect(unikey, state) {
-        if (unikey.isBlank() || state != 801 && state != 802) return@LaunchedEffect
-        while (true) {
-            delay(2000)
-            val r = withContext(Dispatchers.IO) { runCatching { NetEase.qrPoll(unikey) }.getOrNull() } ?: continue
+    // 轮询：只以 unikey 作为 key，避免 state 801→802 时重启协程打断 803 的确认
+    LaunchedEffect(unikey) {
+        if (unikey.isBlank()) return@LaunchedEffect
+        while (isActive) {
+            val st = state
+            if (st == 800 || st == 803) break
+            delay(1500)
+            val r = withContext(Dispatchers.IO) {
+                runCatching { NetEase.qrPoll(unikey) }
+                    .onFailure { android.util.Log.w("CloudyLogin", "qrPoll failed: ${it.message}") }
+                    .getOrNull()
+            } ?: continue
+            if (r.code == 801 && state != 801) state = 801
             when (r.code) {
-                800 -> { state = 800; return@LaunchedEffect }
-                802 -> { state = 802; scanner = r.nickname; scannerAvatar = r.avatar }
+                800 -> { state = 800; break }
+                801 -> { /* 继续等待扫码 */ }
+                802 -> { if (state != 802) { state = 802; scanner = r.nickname; scannerAvatar = r.avatar } }
                 803 -> {
                     state = 803
                     val cookie = r.cookie
                     if (cookie.isNotBlank()) NetEase.cookie = cookie
-                    val prof = withContext(Dispatchers.IO) { NetEase.accountGet() }
+                    val prof = withContext(Dispatchers.IO) {
+                        runCatching { NetEase.accountGet() }.getOrNull()
+                    }
                     if (prof != null) {
                         Account.onLoggedIn(cookie, prof)
                         withContext(Dispatchers.IO) { Account.refresh() }
-                        delay(600)
+                        delay(500)
                         UI.loginDialogOpen = false
                         onClose()
                     } else {
-                        error = "登录成功但读取账号失败，请重试"
+                        error = "登录确认成功，但没拿到登录凭证，请刷新后重试"
                     }
-                    return@LaunchedEffect
+                    break
                 }
             }
         }
@@ -153,7 +164,7 @@ fun LoginDialog(onClose: () -> Unit) {
 
             when {
                 state == 803 -> Label("登录成功，欢迎回来 ${Account.profile?.nickname ?: ""}", 13, color = p.accent)
-                state == 802 -> Label("扫描成功 · ${scanner.ifBlank { "请在手机上确认登录" }}", 13, color = p.accent)
+                state == 802 -> Label("扫描成功 · 请在手机上点确认登录 · ${scanner.ifBlank { "" }}", 13, color = p.accent)
                 state == 800 -> Label("二维码已过期，请刷新", 13, color = p.muted)
                 else -> Label("打开网易云音乐 App，扫一扫登录", 12, color = p.muted)
             }
