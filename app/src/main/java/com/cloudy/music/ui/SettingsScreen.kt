@@ -146,6 +146,24 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     scrollable = true,
                 )
             }
+            DividerLine()
+            val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+            var rate by remember { mutableStateOf(act?.let { HighRefresh.info(it).current } ?: 60f) }
+            val maxRate = act?.let { HighRefresh.info(it).max } ?: 60f
+            SettingsRow("高刷新率", "当前 ${rate.toInt()}Hz · 最高 ${maxRate.toInt()}Hz · 跟随屏幕最高刷新率") {
+                SwitchBox(checked = UI.highRefresh, onChange = { on ->
+                    UI.highRefresh = on
+                    com.cloudy.music.Prefs.putBool("high_refresh", on)
+                    act?.let { HighRefresh.apply(it, on); rate = HighRefresh.info(it).current }
+                })
+            }
+            DividerLine()
+            SettingsRow("全面屏沉浸", "横屏车载模式与播放页隐藏状态栏 / 手势小白条") {
+                SwitchBox(checked = UI.immersive, onChange = { on ->
+                    UI.immersive = on
+                    com.cloudy.music.Prefs.putBool("immersive", on)
+                })
+            }
         }
         Spacer(Modifier.height(8.dp))
 
@@ -172,7 +190,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.3 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.4 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

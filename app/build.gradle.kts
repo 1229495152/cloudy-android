@@ -11,8 +11,8 @@ android {
         applicationId = "com.cloudy.music"
         minSdk = 31
         targetSdk = 37
-        versionCode = 24
-        versionName = "2.1.3"
+        versionCode = 25
+        versionName = "2.1.4"
     }
 
     buildFeatures {

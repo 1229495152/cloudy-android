@@ -104,21 +104,18 @@ fun CloudyApp() {
                 val wide = maxWidth > maxHeight
 
                 // 横屏 = 车载沉浸模式：隐藏系统栏（状态栏/导航栏），划边缘可临时呼出；竖屏恢复。
-                DisposableEffect(wide) {
-                    val window = (ctx as? Activity)?.window
-                    val ctrl = window?.let { WindowCompat.getInsetsController(it, view) }
-                    if (window != null && ctrl != null) {
-                        if (wide) {
-                            WindowCompat.setDecorFitsSystemWindows(window, false)
-                            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                            ctrl.hide(WindowInsetsCompat.Type.systemBars())
-                        } else {
-                            ctrl.show(WindowInsetsCompat.Type.systemBars())
-                        }
+                DisposableEffect(wide, UI.nowPlayingOpen, UI.immersive) {
+                    val act = ctx as? Activity
+                    if (act != null) {
+                        // 横屏车载模式 + 竖屏播放页：全面屏沉浸（MIUI/HyperOS 兼容）
+                        Immersive.apply(act, UI.immersive && (wide || UI.nowPlayingOpen))
                     }
-                    onDispose {
-                        if (window != null) WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
-                    }
+                    onDispose { }
+                }
+                // 旋转 / 首次进入后重新申请最高刷新率（部分 ROM 切分辨率/方向后会回落到 60Hz）
+                LaunchedEffect(wide, UI.highRefresh) {
+                    val act = ctx as? Activity ?: return@LaunchedEffect
+                    HighRefresh.apply(act, UI.highRefresh)
                 }
 
                 // 竖屏/横屏之间切换用淡入 + 轻微缩放（动效关则直接切）

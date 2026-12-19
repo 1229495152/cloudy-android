@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.3
+**作者：白菜不是Cabbage** · v2.1.4
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,11 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.4 新增
+
+- **高刷新率申请**（红米/小米等国产 ROM 兼容）：新增 `HighRefresh`，在 onCreate/onResume/窗口重新获得焦点时按屏幕当前分辨率挑最高刷新率的 DisplayMode，写入 `preferredDisplayModeId` + `preferredRefreshRate`，并反射调用 `View.setFrameRate`；设置里新增「高刷新率」开关与当前/最高 Hz 显示
+- **全面屏沉浸 / 手势小白条**（MIUI/HyperOS 兼容）：新增 `Immersive`，同时使用 `WindowInsetsControllerCompat.hide(systemBars/navigationBars/statusBars)` 与旧版 `SYSTEM_UI_FLAG_IMMERSIVE_STICKY | HIDE_NAVIGATION | FULLSCREEN | LAYOUT_*`，透明状态/导航栏、关闭对比度、允许刘海区域；横屏车载模式和竖屏播放页自动隐藏系统栏，窗口重新获得焦点时再次应用；设置里新增「全面屏沉浸」开关
 
 ## v2.1.3 新增
 

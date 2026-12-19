@@ -62,6 +62,10 @@ object UI {
     var nowPlayingOpen by mutableStateOf(false)
     var donateOpen by mutableStateOf(false)
     var dark by mutableStateOf(true)
+    /** 申请屏幕最高刷新率（国产 ROM 默认可能锁 60Hz）。 */
+    var highRefresh by mutableStateOf(true)
+    /** 全面屏沉浸：横屏车载模式与播放页隐藏状态栏/手势小白条。 */
+    var immersive by mutableStateOf(true)
     var motion by mutableStateOf(MotionLevel.FULL)
     var backdrop by mutableStateOf(BackdropStyle.SILK)
     var quality by mutableStateOf(QualityLevel.EXHIGH)

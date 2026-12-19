@@ -29,6 +29,8 @@ import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
 import com.cloudy.music.ui.CommentsScreen
 import com.cloudy.music.ui.DonateScreen
+import com.cloudy.music.ui.HighRefresh
+import com.cloudy.music.ui.Immersive
 import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
 import com.cloudy.music.ui.PlaylistScreen
@@ -46,8 +48,24 @@ class MainActivity : ComponentActivity() {
         UI.carPlaylistIds = Prefs.getString("car_playlist_ids")
             .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
         UI.carFmShow = Prefs.getBool("car_fm_show", true)
+        UI.highRefresh = Prefs.getBool("high_refresh", true)
+        UI.immersive = Prefs.getBool("immersive", true)
         enableEdgeToEdge()
         setContent { Root() }
+        HighRefresh.apply(this, UI.highRefresh)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        HighRefresh.apply(this, UI.highRefresh)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            HighRefresh.apply(this, UI.highRefresh)
+            if (Immersive.hidden) Immersive.apply(this, true)
+        }
     }
 }
 
