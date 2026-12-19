@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 /** 私人 FM 的三种口味。 */
 enum class FmMode(val label: String, val api: String, val desc: String) {
-    EVERGREEN("常青模式", "DEFAULT", "经典常青，稳稳的好歌"),
+    EVERGREEN("尝新模式", "DEFAULT", "换换口味，尝点新的"),
     FAMILIAR("熟悉模式", "FAMILIAR", "熟门熟路，你爱听的"),
     HEART("心动模式", "aidj", "AI DJ，懂你此刻的心动"),
 }
@@ -160,13 +160,17 @@ fun FmScreen() {
                 Label("正在加载私人FM…", 12, FontWeight.Normal, p.muted)
             }
         } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 itemsIndexed(songs) { idx, tr ->
                     Row(
-                        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(Corners.card.dp))
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                            .clip(shape).background(glassFill).border(1.dp, glassEdge, shape)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 Player.setQueue(songs, idx)
-                            }.padding(horizontal = 4.dp),
+                            }.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CoverImage(tr.cover, 44.dp, Corners.small)
