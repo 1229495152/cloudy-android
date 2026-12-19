@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.cloudy.music.ui.CloudyApp
+import com.cloudy.music.ui.DonateScreen
 import com.cloudy.music.ui.NowPlayingScreen
 
 class MainActivity : ComponentActivity() {
@@ -38,5 +39,12 @@ private fun Root() {
             enter = fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
             exit = fadeOut(tween(MotionTokens.LEAVE)),
         ) { NowPlayingScreen(onClose = { UI.nowPlayingOpen = false }) }
+
+        // 打赏作者页：同样的覆盖层，淡入淡出
+        AnimatedVisibility(
+            visible = UI.donateOpen,
+            enter = fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+            exit = fadeOut(tween(MotionTokens.LEAVE)),
+        ) { DonateScreen(onClose = { UI.donateOpen = false }) }
     }
 }

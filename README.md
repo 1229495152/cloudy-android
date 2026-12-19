@@ -1,5 +1,7 @@
 # Cloudy 安卓版（CloudyAndroid）
 
+**作者：白菜不是Cabbage** · v1.1.0
+
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
 Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌。
@@ -7,6 +9,11 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌。
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## 打赏
+
+如果觉得好用，可在 App 里 设置 → 打赏作者 扫支付宝 / 微信收款码，请作者喝杯咖啡。
+（收款码见 `app/src/main/res/drawable-nodpi/qr_*.png`，已隐去原图头像信息）
 
 ## 目录
 
@@ -25,7 +32,8 @@ CloudyAndroid/
 │       ├── HomeScreen.kt  可以翻页的台历（ui_deck.go）：rotationX 绕顶部活页翻起
 │       ├── NowPlayingScreen.kt 正在播放页：封面取色背景（backdrop）、逐字歌词（lyric_sweep）
 │       ├── SearchScreen.kt 搜索
-│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、背景风格
+│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、背景风格、打赏入口
+│       ├── DonateScreen.kt 打赏页：深紫渐变 + 游走光晕 + 支付宝/微信二维码卡片
 │       ├── Components.kt  pressPose 按压回弹、胶囊按钮
 │       ├── Cover.kt       封面图加载（内存缓存 + 降采样）
 │       └── CoverColors.kt 从封面取色
@@ -58,7 +66,8 @@ CloudyAndroid/
 - 搜索：`/api/cloudsearch/pc`，结果带封面、歌手、专辑、时长
 - 正在播放页：封面 + 从封面取色的背景 + 逐字歌词 + 进度条（点击可跳）+ 播放/上一首/下一首
 - 迷你播放条 + 底部导航（首页/搜索/设置）
-- 设置：深色模式切换（带圆形扩散）、动效三档、背景三种（静态 / 烟雾 / 丝绸）
+- 设置：深色模式切换（带圆形扩散）、动效三档、背景三种（静态 / 烟雾 / 丝绸）、打赏作者入口
+- 打赏作者：设置 → 打赏作者，支付宝 / 微信收款码（已隐去原图头像），优雅渐变背景
 - 异步封面加载（内存缓存、512 边降采样）
 
 ## 没做的（原项目桌面端特有）

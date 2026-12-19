@@ -38,7 +38,9 @@ import com.cloudy.music.MotionTokens
 import com.cloudy.music.NetEase
 import com.cloudy.music.Player
 import com.cloudy.music.Track
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 台历的每一页：一个歌单/榜单。 */
 data class DeckPage(val title: String, val subtitle: String, val loader: suspend () -> List<Track>)
@@ -63,11 +65,19 @@ fun HomeScreen() {
     val scope = rememberCoroutineScope()
     var pages by remember { mutableStateOf<Map<Int, List<Track>>>(emptyMap()) }
     var loading by remember { mutableStateOf<Int?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(front) {
         if (pages[front] == null) {
             loading = front
-            try { pages = pages + (front to deckPages[front].loader()) } catch (_: Exception) { pages = pages + (front to emptyList()) }
+            loadError = null
+            try {
+                val loaded = withContext(Dispatchers.IO) { deckPages[front].loader() }
+                pages = pages + (front to loaded)
+            } catch (e: Exception) {
+                loadError = e.toString()
+                pages = pages + (front to emptyList())
+            }
             loading = null
         }
     }
@@ -131,6 +141,7 @@ fun HomeScreen() {
                     page = deckPages[cur],
                     tracks = pages[cur] ?: emptyList(),
                     loading = loading == cur,
+                    loadError = if (pages[cur]?.isEmpty() == true) loadError else null,
                     modifier = Modifier.graphicsLayer {
                         val base = if (pv <= 0f) (drag / 300f).coerceIn(-1f, 0f) else -pv
                         rotationX = -180f * (-base)
@@ -159,6 +170,7 @@ private fun DeckCard(
     tracks: List<Track>,
     loading: Boolean,
     modifier: Modifier = Modifier,
+    loadError: String? = null,
     onTrack: (List<Track>, Int) -> Unit,
 ) {
     val p = LocalCloudyPalette.current
@@ -174,6 +186,9 @@ private fun DeckCard(
         }
         Spacer(Modifier.height(10.dp))
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
+        else if (loadError != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Label("加载失败：$loadError", 12, color = p.muted)
+        }
         else LazyColumn(Modifier.fillMaxSize()) {
             items(tracks.size) { i ->
                 val t = tracks[i]

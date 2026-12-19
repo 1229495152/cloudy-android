@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +26,7 @@ fun SettingsScreen() {
     val p = LocalCloudyPalette.current
     var themeCenter by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
 
-    Column(Modifier.fillMaxSize().padding(top = 44.dp, bottom = 80.dp, start = 16.dp, end = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 80.dp, start = 16.dp, end = 16.dp)) {
         Label("设置", 30, FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
 
@@ -55,7 +57,13 @@ fun SettingsScreen() {
                 )
             }
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("打赏作者", "觉得好用？请白菜不是Cabbage 喝杯咖啡") {
+                PressableCapsule(onClick = { UI.donateOpen = true }) { Label("打赏", 13, FontWeight.SemiBold, p.accent) }
+            }
+            DividerLine()
+            SettingsRow("作者", "白菜不是Cabbage") {}
+            DividerLine()
+            SettingsRow("关于", "Cloudy 安卓版 v1.1.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

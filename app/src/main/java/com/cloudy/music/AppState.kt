@@ -16,6 +16,7 @@ enum class BackdropStyle(val label: String) {
 object UI {
     var tab by mutableStateOf(RootTab.HOME)
     var nowPlayingOpen by mutableStateOf(false)
+    var donateOpen by mutableStateOf(false)
     var dark by mutableStateOf(true)
     var motion by mutableStateOf(MotionLevel.FULL)
     var backdrop by mutableStateOf(BackdropStyle.SILK)
