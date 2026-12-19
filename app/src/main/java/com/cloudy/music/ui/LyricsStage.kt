@@ -7,8 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,12 +29,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -42,9 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
 import com.cloudy.music.CloudySans
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
+import com.cloudy.music.R
 import kotlinx.coroutines.isActive
 import kotlin.math.exp
 
@@ -155,9 +158,15 @@ fun CenteredLyrics(
 
 @Composable
 private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, nextMs: Long) {
-    // 1) 平滑时钟：每帧用 LyricClock 外推并追上播放器位置（消除 currentPosition 的 10ms 跳变）
-    // 2) 双层文字：底层半透明、上层纯白；上层在独立离屏层里用水平渐变 + DstIn 柔边遮罩，
-    //    遮罩右边界随帧移动，形成 Cloudy 那种柔软、连续、不抖的跟唱高光。
+    // Cloudy paintSweep 的原生实现：一整行文字只用一次 Canvas.drawText，
+    // Paint 上挂 LinearGradient（亮 → 柔边 → 暗），边界随平滑时钟逐帧移动。
+    // 不再叠两层文字、不再离屏 DstIn，每帧只有一次文字绘制，避免卡顿。
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val typeface = remember(ctx) {
+        runCatching { ResourcesCompat.getFont(ctx, R.font.noto_sans_sc_bold) }.getOrNull()
+            ?: android.graphics.Typeface.DEFAULT_BOLD
+    }
     val progress = remember(text, startMs, nextMs) { mutableFloatStateOf(0f) }
     val playing = Player.playing
     LaunchedEffect(text, startMs, nextMs, playing) {
@@ -173,46 +182,45 @@ private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, next
             }
         }
     }
-    val baseStyle = TextStyle(
-        color = Color.White.copy(alpha = 0.38f * alpha),
-        fontSize = size.sp,
-        lineHeight = (size * 1.35f).sp,
-        fontFamily = CloudySans,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp,
-        textAlign = TextAlign.Center,
-    )
-    val litStyle = baseStyle.copy(color = Color.White.copy(alpha = alpha))
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.wrapContentWidth()) {
-            BasicText(text = text, style = baseStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            BasicText(
-                text = text,
-                style = litStyle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.matchParentSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        val w = this@drawWithContent.size.width
-                        val h = this@drawWithContent.size.height
-                        if (w <= 0f) return@drawWithContent
-                        val x = (w * progress.floatValue).coerceIn(0f, w)
-                        val feather = (h * 0.085f).coerceIn(3f, 26f)
-                        val start = ((x - feather) / w).coerceIn(0f, 1f)
-                        val end = ((x + feather) / w).coerceIn(0f, 1f)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0f to Color.Black,
-                                start to Color.Black,
-                                end to Color.Transparent,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val basePx = with(density) { size.sp.toPx() }
+        val lineHeightPx = basePx * 1.48f
+        val lineHeightDp = with(density) { lineHeightPx.toDp() }
+        val paint = remember(text, basePx, widthPx, typeface) {
+            val p = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            p.typeface = typeface
+            p.textSize = basePx
+            val measured = p.measureText(text)
+            if (measured > widthPx && measured > 0f) p.textSize = basePx * (widthPx / measured)
+            p
+        }
+        val textWidth = remember(text, paint) { paint.measureText(text) }
+        Canvas(Modifier.fillMaxWidth().height(lineHeightDp)) {
+            val w = this.size.width
+            val h = this.size.height
+            if (textWidth <= 0f || w <= 0f) return@Canvas
+            val a = alpha.coerceIn(0f, 1f)
+            val bright = android.graphics.Color.argb((255 * a).toInt().coerceIn(0, 255), 255, 255, 255)
+            val dim = android.graphics.Color.argb((97 * a).toInt().coerceIn(0, 255), 255, 255, 255)
+            val left = (w - textWidth) / 2f
+            val fm = paint.fontMetrics
+            val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
+            val p = progress.floatValue.coerceIn(0f, 1f)
+            val boundary = left + textWidth * p
+            val feather = (paint.textSize * 0.30f).coerceAtLeast(1f)
+            var s = ((boundary - feather / 2f - left) / textWidth).coerceIn(0f, 1f)
+            var e = ((boundary + feather / 2f - left) / textWidth).coerceIn(0f, 1f)
+            if (e <= s + 0.0001f) e = (s + 0.0002f).coerceAtMost(1f)
+            paint.shader = android.graphics.LinearGradient(
+                left, 0f, left + textWidth, 0f,
+                intArrayOf(bright, bright, dim, dim),
+                floatArrayOf(0f, s, e, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
             )
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawText(text, left, baseline, paint)
+            }
         }
     }
 }

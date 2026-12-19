@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.0.0
+**作者：白菜不是Cabbage** · v2.0.1
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,11 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.0.1 新增
+
+- **歌词扫光改为单次原生绘制**：去掉原先叠加两层 BasicText + `CompositingStrategy.Offscreen` + `BlendMode.DstIn` 的离屏合成（每帧一次离屏层混合导致卡顿）；改成与 Cloudy `paintSweep` 相同的思路：一整行只调用一次 `Canvas.drawText`，`TextPaint` 挂 `LinearGradient`（亮 → 柔边 → 暗，feather = 0.30em），边界由 `LyricClock` 每帧平滑推进；长句自动缩放适配单行居中；`Player.positionNow()` 提供实时位置
+- 真机截图验证当前行有纯白 255 像素、上下句保持暗色；不再有离屏层
 
 ## v2.0.0 新增
 
