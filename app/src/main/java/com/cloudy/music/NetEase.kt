@@ -1,5 +1,8 @@
 package com.cloudy.music
 
+// [Cloudy Fingerprint] CLOUDY-FP-2026-457c8436f88a38cb-CABBAGE
+// 本文件带有作者 白菜不是Cabbage（GitHub @1229495152）的独有标识，请勿移除。
+
 import org.json.JSONArray
 import org.json.JSONObject
 

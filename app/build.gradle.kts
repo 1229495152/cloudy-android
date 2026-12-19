@@ -1,4 +1,5 @@
-﻿plugins {
+// [Cloudy Fingerprint] CLOUDY-FP-2026-8d51b289ca8101e4-CABBAGE // owner: 白菜不是Cabbage (@1229495152)
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }

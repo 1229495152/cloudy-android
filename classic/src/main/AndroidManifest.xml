@@ -12,6 +12,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
+        <meta-data android:name="com.cloudy.music.classic.OWNER_FINGERPRINT" android:value="CLOUDY-FP-2026-88eb8c44597dcd9b-CABBAGE" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"

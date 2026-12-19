@@ -2,20 +2,20 @@
 .gradle/
 .kotlin/
 build/
-app/build/
+**/build/
+*.iml
 
-# 本机配置（含本机 SDK 路径，不入库）
+# Local machine config
 local.properties
 
 # IDE
 .idea/
-*.iml
 .vscode/
 
-# 系统
+# OS
 .DS_Store
 Thumbs.db
 
-# 签名材料（若有，绝不入库）
+# Signing material (never commit)
 *.jks
 *.keystore

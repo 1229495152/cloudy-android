@@ -18,6 +18,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Cloudy"
         android:usesCleartextTraffic="true">
+        <meta-data android:name="com.cloudy.music.compat.OWNER_FINGERPRINT" android:value="CLOUDY-FP-2026-f8b48c416c895f3d-CABBAGE" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"

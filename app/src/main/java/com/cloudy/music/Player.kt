@@ -1,5 +1,8 @@
 package com.cloudy.music
 
+// [Cloudy Fingerprint] CLOUDY-FP-2026-a4cbe20cb83dfe18-CABBAGE
+// 本文件带有作者 白菜不是Cabbage（GitHub @1229495152）的独有标识，请勿移除。
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
