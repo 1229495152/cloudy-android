@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.4.3
+**作者：白菜不是Cabbage** · v1.4.4
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,11 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.4.4 新增
+
+- 确认账号为黑胶 VIP（redVipLevel 7），修正取流协议：账号播放地址改走 Cloudy 同款 **EAPI** `/eapi/song/enhance/player/url/v1`（带 `encodeType`：无损以上 flac，其余 mp3），可拿到完整码率流（实测 exhigh MP3 约 13MB、时长完整 5:30；lossless / hires 为 FLAC，均 206 可播）
+- 之前用 Cookie 调 web 接口 `/api/song/enhance/player/url` 得到的 exhigh 地址是 CDN 403 的假地址，被误判成“非会员只能试听”；现在 EAPI 不可用或地址探测失败时才退回匿名 standard 地址
 
 ## v1.4.3 新增
 

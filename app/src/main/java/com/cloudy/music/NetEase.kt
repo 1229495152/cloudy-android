@@ -136,14 +136,33 @@ object NetEase {
     }
 
     /** 播放地址（可能为 null：VIP 歌曲不给）。level: standard/higher/exhigh/lossless/hires/jymaster
-     *  withCookie=true 时带账号 Cookie，非会员会返回更高档位但 CDN 403（实测 exhigh 流一律 403）；
-     *  所以默认不带 Cookie，调用方可以先试带 Cookie 的地址并用 audioReachable 验证。 */
+     *  带账号 Cookie 时走 Cloudy 同款 EAPI `/eapi/song/enhance/player/url/v1`（能拿到会员的完整高码率流）；
+     *  普通 web 接口带 Cookie 只会给一个 CDN 403 的假 exhigh 地址（实测），所以 web 结果只作匿名兜底。 */
     fun songUrl(id: Long, level: String = "exhigh", withCookie: Boolean = false): String? {
-        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000&level=$level", withCookie = withCookie)
+        if (withCookie && cookie.isNotBlank()) {
+            runCatching { eapiSongUrl(id, level) }.getOrNull()?.let { return it }
+        }
+        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000&level=$level", withCookie = withCookie && cookie.isNotBlank())
         val d = j.optJSONArray("data") ?: return null
         val url = d.optJSONObject(0)?.optString("url") ?: ""
         // 网易给的是 http://…mp3，MediaPlayer/ExoPlayer 在 HTTPS-only 环境下可能报错，统一升级到 https
         return url.ifBlank { null }?.replace("http://", "https://")
+    }
+
+    /** Cloudy cloudy-netease/src/playback.ts address()：EAPI + encodeType（无损以上 flac，其余 mp3）。 */
+    private fun eapiSongUrl(id: Long, level: String): String? {
+        val enc = if (level == "lossless" || level == "hires" || level == "jymaster") "flac" else "mp3"
+        val data = JSONObject().put("ids", "[$id]").put("level", level).put("encodeType", enc)
+        val r = eapiPost("/api/song/enhance/player/url/v1", data)
+        val arr = r.json.optJSONArray("data") ?: return null
+        val d = arr.optJSONObject(0) ?: return null
+        val url = d.optString("url")
+        if (url.isBlank()) return null
+        // freeTrialInfo 非空 = 30 秒试听；会员走这个接口拿到的完整流没有这个字段
+        val trial = d.optJSONObject("freeTrialInfo")
+        if (trial != null && trial.length() > 0) return null
+        android.util.Log.d("CloudyLogin", "eapi song url level=${d.optString("level")} type=${d.optString("type")} size=${d.optLong("size")}")
+        return url.replace("http://", "https://")
     }
 
     /** 用 Range: bytes=0-1023 快速验证音频地址是否真的能取到（200/206）。 */

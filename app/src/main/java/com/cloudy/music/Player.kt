@@ -98,13 +98,13 @@ object Player {
      */
     private suspend fun resolveStreamUrl(t: Track): String? = withContext(Dispatchers.IO) {
         val wanted = UI.quality
-        if (NetEase.cookie.isNotBlank() && wanted != QualityLevel.STANDARD) {
+        if (NetEase.cookie.isNotBlank()) {
             val hi = runCatching { NetEase.songUrl(t.id, wanted.level, withCookie = true) }.getOrNull()
             if (hi != null && NetEase.audioReachable(hi)) {
-                android.util.Log.d(TAG, "stream url: account level=${wanted.level}")
+                android.util.Log.d(TAG, "stream url: account EAPI level=${wanted.level}")
                 return@withContext hi
             }
-            android.util.Log.d(TAG, "stream url: account level=${wanted.level} unreachable, fallback anonymous")
+            android.util.Log.d(TAG, "stream url: account EAPI level=${wanted.level} unavailable, fallback anonymous")
         }
         val anon = runCatching { NetEase.songUrl(t.id, wanted.level, withCookie = false) }.getOrNull()
             ?: runCatching { NetEase.songUrl(t.id, "standard", withCookie = false) }.getOrNull()
