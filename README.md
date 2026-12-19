@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.4.2
+**作者：白菜不是Cabbage** · v1.4.3
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,13 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.4.3 新增
+
+- **修复播放/暂停无效**：根因有两层 —— ①带账号 Cookie 要到的 exhigh 流地址对非会员返回 CDN 403（假地址），改为先用 Range 探测，403 就回退匿名 standard 地址；②`android.media.MediaPlayer` 在平板上对网易 CDN 报 `(1,-1005)/(-38,0)`，换成 Media3 ExoPlayer（`androidx.media3:media3-exoplayer:1.11.1`），自定义 HTTP UA/Referer，状态回调正常，暂停/继续/上一首/下一首/进度都能工作
+- **车载歌词重做**：改成屏幕居中的 5 行滚动舞台（当前句 26sp Bold 逐字点亮、上下句 17sp/13sp 逐渐变淡，±1 0.30、±2 0.13），靠 `AnimatedContent` 上下淡入滑出，不再是一列左对齐的列表
+- **车载歌单改成封面平铺条**：最左 78dp 一列纯封面缩略图（上下滚动、不显示名字），点封面才在旁边滑出歌单名 + 曲目列表；点歌即播并自动收起详情，再点同一个封面可收起；去掉原来的「打开歌单」按钮和整体抽屉
+- 播放失败/VIP 受限时屏幕底部显示黑色胶囊提示 3 秒（之前 toast 没有任何地方显示）
 
 ## v1.4.2 新增
 

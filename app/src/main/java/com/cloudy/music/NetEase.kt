@@ -135,12 +135,32 @@ object NetEase {
         return LyricDoc(parseLrc(raw), raw)
     }
 
-    /** 播放地址（可能为 null：VIP 歌曲不给）。level: standard/higher/exhigh/lossless/hires/jymaster */
-    fun songUrl(id: Long, level: String = "exhigh"): String? {
-        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000&level=$level")
+    /** 播放地址（可能为 null：VIP 歌曲不给）。level: standard/higher/exhigh/lossless/hires/jymaster
+     *  withCookie=true 时带账号 Cookie，非会员会返回更高档位但 CDN 403（实测 exhigh 流一律 403）；
+     *  所以默认不带 Cookie，调用方可以先试带 Cookie 的地址并用 audioReachable 验证。 */
+    fun songUrl(id: Long, level: String = "exhigh", withCookie: Boolean = false): String? {
+        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000&level=$level", withCookie = withCookie)
         val d = j.optJSONArray("data") ?: return null
         val url = d.optJSONObject(0)?.optString("url") ?: ""
-        return url.ifBlank { null }
+        // 网易给的是 http://…mp3，MediaPlayer/ExoPlayer 在 HTTPS-only 环境下可能报错，统一升级到 https
+        return url.ifBlank { null }?.replace("http://", "https://")
+    }
+
+    /** 用 Range: bytes=0-1023 快速验证音频地址是否真的能取到（200/206）。 */
+    fun audioReachable(url: String): Boolean {
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Range", "bytes=0-1023")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                setRequestProperty("Referer", "https://music.163.com/")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) conn.inputStream.use { it.read() }
+            code in 200..299
+        } catch (_: Exception) { false } finally { runCatching { conn?.disconnect() } }
     }
 
     fun parseLrc(raw: String): List<LyricLine> {

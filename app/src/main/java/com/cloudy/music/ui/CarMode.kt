@@ -7,14 +7,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -28,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -42,10 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
-/** 车载/横屏沉浸页左侧的一个歌单条目。kind=5 表示「我喜欢的音乐」，id=-3 表示内置每日推荐。 */
+/** 车载/横屏页左侧的一个歌单。kind=5 表示「我喜欢的音乐」，id=-3 表示内置每日推荐。 */
 private data class CarList(
     val id: Long,
     val name: String,
@@ -63,11 +64,11 @@ private val builtInLists = listOf(
 
 /**
  * 横屏自动进入的沉浸式播放页（车载模式）：
- *   左：歌单列表（可折叠；点进歌单是二级曲目列表，点歌即播并收起）
- *   中：大封面 + 「歌名 小字歌手」一行 + 进度条 + 上一首/播放/下一首
- *   右：逐字歌词
- * 没有导航栏和迷你播放条。歌单收起后，在主区域横向右滑可重新拉出、左滑可收起。
- * 旋转回竖屏即回到普通手机界面。
+ *   最左：一列歌单封面（平铺、不显示名字，上下滚动）
+ *   点某个封面 → 旁边滑出该歌单的名字 + 曲目列表；点歌即播并把详情收起
+ *   中：大封面 +「歌名 小字歌手」一行 + 进度条 + 上一首/播放/下一首
+ *   右：居中滚动歌词（当前句高亮 + 逐字点亮，上下句变小变淡）
+ * 没有导航栏和迷你播放条；旋转回竖屏回到普通手机界面。
  */
 @Composable
 fun CarModeScreen() {
@@ -81,13 +82,19 @@ fun CarModeScreen() {
         }
     }
 
-    var panelOpen by remember { mutableStateOf(true) }
-    var swipeAcc by remember { mutableStateOf(0f) }
-    var level by remember { mutableStateOf(0) }
+    var detailOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CarList?>(null) }
     var songs by remember { mutableStateOf<Map<Long, List<Track>>>(emptyMap()) }
     var songsLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // 提示（VIP/版权/播放失败）显示 3 秒
+    LaunchedEffect(Player.toast) {
+        if (Player.toast != null) {
+            delay(3200)
+            Player.clearToast()
+        }
+    }
 
     // 已登录但歌单还没加载时补一次
     LaunchedEffect(Account.profile?.uid) {
@@ -100,28 +107,35 @@ fun CarModeScreen() {
         Account.playlists.map { CarList(it.id, it.name, it.cover, it.trackCount, it.specialType) }
     } else builtInLists
 
-    fun openList(list: CarList) {
-        selected = list
-        level = 1
-        if (songs[list.id] == null) {
-            scope.launch {
-                songsLoading = true
-                val loaded = withContext(Dispatchers.IO) {
-                    runCatching {
-                        when {
-                            list.id == -3L -> NetEase.newsong(50)
-                            list.kind == 5 -> {
-                                val uid = Account.profile?.uid
-                                if (uid == null) emptyList()
-                                else NetEase.songsByIds(NetEase.likedIds(uid).take(200))
-                            }
-                            else -> NetEase.playlist(list.id).second
+    fun loadSongs(list: CarList) {
+        if (songs[list.id] != null) return
+        scope.launch {
+            songsLoading = true
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    when {
+                        list.id == -3L -> NetEase.newsong(50)
+                        list.kind == 5 -> {
+                            val uid = Account.profile?.uid
+                            if (uid == null) emptyList()
+                            else NetEase.songsByIds(NetEase.likedIds(uid).take(200))
                         }
-                    }.getOrDefault(emptyList())
-                }
-                songs = songs + (list.id to loaded)
-                songsLoading = false
+                        else -> NetEase.playlist(list.id).second
+                    }
+                }.getOrDefault(emptyList())
             }
+            songs = songs + (list.id to loaded)
+            songsLoading = false
+        }
+    }
+
+    fun pickList(list: CarList) {
+        if (detailOpen && selected?.id == list.id) {
+            detailOpen = false
+        } else {
+            selected = list
+            detailOpen = true
+            loadSongs(list)
         }
     }
 
@@ -129,53 +143,47 @@ fun CarModeScreen() {
         Backdrop(UI.backdrop, tint, Player.playing)
 
         Row(Modifier.fillMaxSize()) {
+            // 最左：纯封面歌单条
+            CarPlaylistRail(
+                lists = lists,
+                selectedId = if (detailOpen) selected?.id else null,
+                onPick = { pickList(it) },
+                modifier = Modifier.width(78.dp).fillMaxHeight(),
+            )
+
+            // 二级：被点开的歌单（名字 + 里面的歌），收起后不留按钮
             AnimatedVisibility(
-                visible = panelOpen,
-                enter = slideInHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { -it } +
+                visible = detailOpen && selected != null,
+                enter = slideInHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { -it / 3 } +
                     fadeIn(tween(MotionTokens.PANE)),
-                exit = slideOutHorizontally(tween(MotionTokens.LEAVE)) { -it } + fadeOut(tween(MotionTokens.LEAVE)),
+                exit = slideOutHorizontally(tween(MotionTokens.LEAVE)) { -it / 3 } +
+                    fadeOut(tween(MotionTokens.LEAVE)),
             ) {
-                CarPlaylistPanel(
-                    lists = lists,
-                    level = level,
-                    selected = selected,
-                    songs = selected?.let { songs[it.id] } ?: emptyList(),
-                    loading = songsLoading,
-                    onList = { openList(it) },
-                    onBack = { level = 0 },
-                    onCollapse = { panelOpen = false },
-                    onPlay = { idx ->
-                        val cur = selected
-                        val list = cur?.let { songs[it.id] }
-                        if (list != null && idx in list.indices) {
-                            Player.setQueue(list, idx)
-                            panelOpen = false
-                        }
-                    },
-                    modifier = Modifier.width(296.dp).fillMaxHeight(),
-                )
+                val cur = selected
+                if (cur != null) {
+                    CarSongPanel(
+                        list = cur,
+                        songs = songs[cur.id] ?: emptyList(),
+                        loading = songsLoading && songs[cur.id] == null,
+                        onClose = { detailOpen = false },
+                        onPlay = { idx ->
+                            val list = songs[cur.id]
+                            if (list != null && idx in list.indices) {
+                                Player.setQueue(list, idx)
+                                detailOpen = false
+                            }
+                        },
+                        modifier = Modifier.width(276.dp).fillMaxHeight(),
+                    )
+                }
             }
 
-            val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxHeight()
-                    .pointerInput(panelOpen) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { swipeAcc = 0f },
-                            onDragEnd = {
-                                if (!panelOpen && swipeAcc > swipeThreshold) panelOpen = true
-                                else if (panelOpen && swipeAcc < -swipeThreshold) panelOpen = false
-                                swipeAcc = 0f
-                            },
-                            onDragCancel = { swipeAcc = 0f },
-                        ) { _, dragAmount -> swipeAcc += dragAmount }
-                    }
-            ) {
-                val lyricWidth = (maxWidth * 0.38f).coerceIn(220.dp, 460.dp)
-                val centerWidth = (maxWidth - lyricWidth - 32.dp).coerceAtLeast(150.dp)
-                val coverSize: Dp = minOf(maxHeight - 190.dp, centerWidth - 24.dp, 500.dp).coerceAtLeast(110.dp)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val lyricWidth = (maxWidth * 0.37f).coerceIn(210.dp, 430.dp)
+                val centerWidth = (maxWidth - lyricWidth - 30.dp).coerceAtLeast(150.dp)
+                val coverSize: Dp = minOf(maxHeight - 190.dp, centerWidth - 22.dp, 500.dp).coerceAtLeast(110.dp)
                 Row(
-                    Modifier.fillMaxSize().padding(top = 14.dp, bottom = 12.dp, start = 12.dp, end = 20.dp),
+                    Modifier.fillMaxSize().padding(top = 14.dp, bottom = 12.dp, start = 14.dp, end = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 中间：封面 → 「歌名 歌手」一行 → 进度条 → 上一首 / 播放 / 下一首
@@ -204,7 +212,7 @@ fun CarModeScreen() {
                                 style = TextStyle(fontFamily = CloudySans, lineHeight = 29.sp, textAlign = TextAlign.Center),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.width(coverSize + 64.dp).padding(horizontal = 4.dp),
+                                modifier = Modifier.width((coverSize + 96.dp).coerceAtMost(centerWidth)).padding(horizontal = 4.dp),
                             )
                             Spacer(Modifier.height(8.dp))
                             Box(Modifier.width(coverSize + 44.dp)) {
@@ -254,7 +262,7 @@ fun CarModeScreen() {
                             }
                             Spacer(Modifier.height(16.dp))
                             Text(
-                                "从左侧选一首歌开始播放",
+                                "从左边选一个歌单，点一首歌开始播放",
                                 color = Color.White.copy(alpha = 0.52f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
@@ -263,199 +271,149 @@ fun CarModeScreen() {
                         }
                     }
 
-                    // 右边：歌词
-                    val lineIdx = Player.lyric?.indexAt(Player.positionMs) ?: -1
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(lineIdx) {
-                        if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0))
-                    }
-                    Box(Modifier.width(lyricWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        LyricsView(lineIdx, listState, Modifier.fillMaxSize(), big = 27)
-                    }
+                    // 右边：居中歌词
+                    CarLyrics(Modifier.width(lyricWidth).fillMaxHeight())
                 }
             }
         }
 
-        // 歌单收起后，左边的窄把手（点击重新展开）
-        if (!panelOpen) {
+        // 控制反馈（VIP/版权受限/播放失败）
+        val tip = Player.toast
+        if (tip != null) {
             Box(
-                Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(46.dp)
-                    .clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        panelOpen = true
-                    },
-                contentAlignment = Alignment.Center,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                    .clip(RoundedCornerShape(Corners.capsule.dp))
+                    .background(Color(0xB3000000))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Icon(Icons.Rounded.QueueMusic, "打开歌单", tint = Color.White, modifier = Modifier.size(24.dp))
+                Text(tip, color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
 }
 
-/* ------------------------------------------------------------ 左侧歌单抽屉 */
+/* ------------------------------------------------------- 左侧歌单封面条 */
 
 @Composable
-private fun CarPlaylistPanel(
+private fun CarPlaylistRail(
     lists: List<CarList>,
-    level: Int,
-    selected: CarList?,
+    selectedId: Long?,
+    onPick: (CarList) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier.background(Color(0x66000000)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 22.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            items(lists.size) { i ->
+                val pl = lists[i]
+                val chosen = selectedId == pl.id
+                Box(
+                    Modifier.size(58.dp).clip(RoundedCornerShape(15.dp))
+                        .then(
+                            if (chosen) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(15.dp))
+                                .padding(3.dp)
+                            else Modifier
+                        )
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPick(pl) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (pl.cover.isNotBlank()) {
+                        CoverImage(pl.cover, 48.dp, 12)
+                    } else {
+                        Box(
+                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------- 歌单二级：名字 + 歌 */
+
+@Composable
+private fun CarSongPanel(
+    list: CarList,
     songs: List<Track>,
     loading: Boolean,
-    onList: (CarList) -> Unit,
-    onBack: () -> Unit,
-    onCollapse: () -> Unit,
+    onClose: () -> Unit,
     onPlay: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier.padding(top = 12.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+        modifier.padding(top = 10.dp, bottom = 10.dp)
+            .clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
             .background(Color(0xD90F1014)),
     ) {
-        AnimatedContent(
-            targetState = level,
-            transitionSpec = {
-                if (targetState > initialState) {
-                    slideInHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { it } + fadeIn(tween(MotionTokens.PANE)) togetherWith
-                        slideOutHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { -it / 4 } + fadeOut(tween(MotionTokens.LEAVE))
-                } else {
-                    slideInHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { -it } + fadeIn(tween(MotionTokens.PANE)) togetherWith
-                        slideOutHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { it / 4 } + fadeOut(tween(MotionTokens.LEAVE))
+        Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        list.name, color = Color.White, fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        if (loading) "加载中…" else "${songs.size} 首",
+                        color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp, fontWeight = FontWeight.Normal,
+                    )
                 }
-            },
-            label = "carPanelLevel",
-        ) { lv ->
-            if (lv == 0) {
-                Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (Account.profile != null) "我的歌单" else "推荐歌单",
-                            color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            Icons.Rounded.ChevronLeft, "收起歌单",
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(26.dp).clip(CircleShape)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onCollapse() },
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        items(lists.size) { i ->
-                            val pl = lists[i]
-                            Row(
-                                Modifier.fillMaxWidth().height(68.dp)
-                                    .clip(RoundedCornerShape(Corners.card.dp))
-                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onList(pl) }
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (pl.cover.isNotBlank()) {
-                                    CoverImage(pl.cover, 48.dp, Corners.small)
-                                } else {
-                                    Box(
-                                        Modifier.size(48.dp).clip(RoundedCornerShape(Corners.small.dp))
-                                            .background(Color.White.copy(alpha = 0.08f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.5f)) }
-                                }
-                                Spacer(Modifier.width(11.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        pl.name, color = Color.White, fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        if (pl.count > 0) "${pl.count} 首" else "点击查看",
-                                        color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp,
-                                        fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp,
-                                    )
-                                }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        if (Account.profile != null && Account.loading) {
-                            item {
-                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                }
-                            }
-                        }
-                    }
+                Icon(
+                    Icons.Rounded.ChevronLeft, "收起歌单",
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(26.dp).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
-            } else {
-                // 二级菜单：歌单里的歌
-                Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.ArrowBack, "返回歌单",
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(24.dp).clip(CircleShape)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onBack() },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                selected?.name ?: "歌单", color = Color.White, fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                if (loading) "加载中…" else "${songs.size} 首",
-                                color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp, fontWeight = FontWeight.Normal,
-                            )
-                        }
-                        Icon(
-                            Icons.Rounded.ChevronLeft, "收起歌单",
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(26.dp).clip(CircleShape)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onCollapse() },
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    when {
-                        loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
-                        }
-                        songs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("这个歌单还没有歌", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
-                        }
-                        else -> LazyColumn(Modifier.fillMaxSize()) {
-                            items(songs.size) { i ->
-                                val t = songs[i]
-                                val nowPlaying = Player.current?.id == t.id
-                                Row(
-                                    Modifier.fillMaxWidth().height(54.dp)
-                                        .clip(RoundedCornerShape(Corners.card.dp))
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPlay(i) }
-                                        .padding(horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CoverImage(t.cover, 38.dp, Corners.small)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            t.name, color = if (nowPlaying) Color(0xFFFF6B70) else Color.White,
-                                            fontSize = 14.sp, fontWeight = if (nowPlaying) FontWeight.Bold else FontWeight.SemiBold,
-                                            letterSpacing = (-0.2).sp,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.height(1.dp))
-                                        Text(
-                                            t.artists, color = Color.White.copy(alpha = 0.45f),
-                                            fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (nowPlaying) {
-                                        Icon(Icons.Rounded.GraphicEq, null, tint = Color(0xFFFF6B70), modifier = Modifier.size(18.dp))
-                                    }
-                                }
+                songs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("这个歌单还没有歌", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(songs.size) { i ->
+                        val t = songs[i]
+                        val nowPlaying = Player.current?.id == t.id
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp)
+                                .clip(RoundedCornerShape(Corners.card.dp))
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPlay(i) }
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverImage(t.cover, 36.dp, Corners.small)
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    t.name, color = if (nowPlaying) Color(0xFFFF6B70) else Color.White,
+                                    fontSize = 13.sp, fontWeight = if (nowPlaying) FontWeight.Bold else FontWeight.Medium,
+                                    letterSpacing = (-0.1).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    t.artists, color = Color.White.copy(alpha = 0.42f),
+                                    fontSize = 11.sp, fontWeight = FontWeight.Normal,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (nowPlaying) {
+                                Icon(Icons.Rounded.GraphicEq, null, tint = Color(0xFFFF6B70), modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -463,4 +421,94 @@ private fun CarPlaylistPanel(
             }
         }
     }
+}
+
+/* ------------------------------------------------------------ 居中歌词 */
+
+@Composable
+private fun CarLyrics(modifier: Modifier = Modifier) {
+    val lyric = Player.lyric
+    if (lyric == null || lyric.lines.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(
+                "暂无歌词", color = Color.White.copy(alpha = 0.42f),
+                fontSize = 15.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
+    val lines = lyric.lines
+    val rawIdx = lyric.indexAt(Player.positionMs)
+    val idx = rawIdx.coerceIn(0, lines.lastIndex)
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AnimatedContent(
+            targetState = idx,
+            transitionSpec = {
+                (fadeIn(tween(MotionTokens.FADE, easing = MotionTokens.ease)) +
+                    slideInVertically(tween(MotionTokens.SWAP, easing = MotionTokens.ease)) { it / 8 }) togetherWith
+                    (fadeOut(tween(MotionTokens.LEAVE)) +
+                        slideOutVertically(tween(MotionTokens.LEAVE)) { -it / 10 })
+            },
+            label = "carLyric",
+        ) { cur ->
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                for (offset in -2..2) {
+                    val i = cur + offset
+                    if (i !in lines.indices) continue
+                    val line = lines[i]
+                    if (offset == 0) {
+                        val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
+                        val progress = ((Player.positionMs - line.timeMs).toFloat() /
+                            (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                        CarSweepLine(line.text, progress)
+                        Spacer(Modifier.height(10.dp))
+                    } else {
+                        val far = abs(offset) == 2
+                        Text(
+                            text = line.text,
+                            color = Color.White.copy(alpha = if (far) 0.13f else 0.30f),
+                            fontSize = if (far) 13.sp else 17.sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        )
+                        Spacer(Modifier.height(if (far) 5.dp else 7.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CarSweepLine(text: String, progress: Float) {
+    val chars = text.length
+    val n = (chars * progress).toInt().coerceIn(0, chars)
+    val lit = text.substring(0, n)
+    val rest = text.substring(n)
+    BasicText(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(lit) }
+            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.45f), fontWeight = FontWeight.Bold)) { append(rest) }
+        },
+        style = TextStyle(
+            fontSize = 26.sp,
+            lineHeight = 35.sp,
+            fontFamily = CloudySans,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+            textAlign = TextAlign.Center,
+        ),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+    )
 }

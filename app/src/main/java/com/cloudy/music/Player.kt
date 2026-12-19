@@ -1,10 +1,18 @@
-﻿package com.cloudy.music
+package com.cloudy.music
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,12 +21,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 最小可用的在线播放器：MediaPlayer 流式播放 + 每秒推进的进度。
- * 对应 Cloudy 的 internal/player：播控（play/pause/seek/next/prev）、进度、歌词对时。
+ * 在线播放器：Media3 ExoPlayer 流式播放 + 每 200ms 推进的进度。
+ * （原先用 android.media.MediaPlayer 在 SM-W7024 上对网易 CDN 的 HTTPS MP3 报
+ *  (1, -1005)/( -38, 0)，onPrepared 永远不到；换 ExoPlayer 走标准 HTTP 数据源。）
  */
 object Player {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var mp: MediaPlayer? = null
+    private var exo: ExoPlayer? = null
+    private var prepared = false
+    private var playGeneration = 0
+    private var appContext: Context? = null
+    private const val TAG = "CloudyPlayer"
 
     var queue by mutableStateOf<List<Track>>(emptyList())
     var index by mutableStateOf(-1)
@@ -31,6 +44,10 @@ object Player {
 
     private var tickJob: kotlinx.coroutines.Job? = null
 
+    fun init(ctx: Context) {
+        if (appContext == null) appContext = ctx.applicationContext
+    }
+
     fun setQueue(list: List<Track>, start: Int) {
         queue = list
         playAt(start)
@@ -38,42 +55,128 @@ object Player {
 
     fun playAt(i: Int) {
         if (i !in queue.indices) return
+        val ctx = appContext ?: return
+        val gen = ++playGeneration
         index = i
         val t = queue[i]
         current = t
         positionMs = 0L
         durationMs = t.durationMs
         playing = true
+        prepared = false
+        try { exo?.release() } catch (_: Exception) {}
+        exo = null
         startTick()
         scope.launch {
             lyric = null
             try {
-                val url = withContext(Dispatchers.IO) { NetEase.songUrl(t.id, UI.quality.level) }
+                val url = withContext(Dispatchers.IO) { resolveStreamUrl(t) }
+                if (gen != playGeneration) return@launch
                 val ly = withContext(Dispatchers.IO) { NetEase.lyric(t.id) }
+                if (gen != playGeneration) return@launch
                 lyric = ly
-                if (url == null) { toast = "这首暂时拿不到播放地址（VIP 或版权受限）"; playing = false; return@launch }
-                withContext(Dispatchers.IO) { startPlayer(url) }
+                if (url == null) {
+                    toast = "这首暂时拿不到播放地址（VIP 或版权受限）"
+                    playing = false
+                    android.util.Log.w(TAG, "no url for id=${t.id} ${t.name}")
+                    return@launch
+                }
+                startPlayer(ctx, url, t)
             } catch (e: Exception) {
-                toast = "加载失败：${e.message}"
-                playing = false
+                if (gen == playGeneration) {
+                    toast = "加载失败：${e.message}"
+                    playing = false
+                }
+                android.util.Log.w(TAG, "load failed id=${t.id}: ${e.message}")
             }
         }
     }
 
-    private fun startPlayer(url: String) {
-        try { mp?.release() } catch (_: Exception) {}
-        mp = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            setDataSource(url)
-            prepareAsync()
-            setOnPreparedListener { it.start(); playing = true }
-            setOnCompletionListener { next() }
-            setOnErrorListener { _, _, _ -> playing = false; true }
+    /**
+     * 取流地址：带 Cookie 的高档位地址先做一次 Range 探测（非会员会拿到 CDN 403 的“假”地址），
+     * 不可用就退回匿名档位（网易匿名最多给 standard，但一定能播）。
+     */
+    private suspend fun resolveStreamUrl(t: Track): String? = withContext(Dispatchers.IO) {
+        val wanted = UI.quality
+        if (NetEase.cookie.isNotBlank() && wanted != QualityLevel.STANDARD) {
+            val hi = runCatching { NetEase.songUrl(t.id, wanted.level, withCookie = true) }.getOrNull()
+            if (hi != null && NetEase.audioReachable(hi)) {
+                android.util.Log.d(TAG, "stream url: account level=${wanted.level}")
+                return@withContext hi
+            }
+            android.util.Log.d(TAG, "stream url: account level=${wanted.level} unreachable, fallback anonymous")
+        }
+        val anon = runCatching { NetEase.songUrl(t.id, wanted.level, withCookie = false) }.getOrNull()
+            ?: runCatching { NetEase.songUrl(t.id, "standard", withCookie = false) }.getOrNull()
+        android.util.Log.d(TAG, "stream url: anonymous ${if (anon == null) "null" else "ok"}")
+        anon
+    }
+
+    private fun startPlayer(ctx: Context, url: String, t: Track) {
+        try { exo?.release() } catch (_: Exception) {}
+        prepared = false
+        try {
+            android.util.Log.d(TAG, "starting exo host=${url.substringAfter("://").substringBefore("/")}")
+            val attrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build()
+            val http = DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                .setDefaultRequestProperties(mapOf(
+                    "Referer" to "https://music.163.com/",
+                    "Accept" to "*/*",
+                ))
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(20000)
+            val p = ExoPlayer.Builder(ctx)
+                .setAudioAttributes(attrs, true)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+                .build()
+            exo = p
+            p.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    when (state) {
+                        Player.STATE_READY -> {
+                            prepared = true
+                            if (p.duration != C.TIME_UNSET && p.duration > 0) durationMs = p.duration
+                            p.playWhenReady = playing
+                            android.util.Log.d(TAG, "ready duration=${p.duration} playing=$playing")
+                        }
+                        Player.STATE_ENDED -> { if (queue.isNotEmpty()) next() }
+                        Player.STATE_BUFFERING -> android.util.Log.d(TAG, "buffering")
+                    }
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    android.util.Log.d(TAG, "isPlaying=$isPlaying")
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    prepared = false
+                    playing = false
+                    toast = "播放失败：${error.errorCodeName}"
+                    android.util.Log.w(TAG, "exo error ${error.errorCodeName} msg=${error.message} cause=${error.cause?.message}")
+                }
+            })
+            val item = MediaItem.Builder()
+                .setUri(url)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(t.name)
+                        .setArtist(t.artists)
+                        .build()
+                )
+                .build()
+            p.setMediaItem(item)
+            p.prepare()
+            p.playWhenReady = playing
+        } catch (e: Exception) {
+            prepared = false
+            playing = false
+            toast = "播放失败：${e.message}"
+            android.util.Log.w(TAG, "startPlayer failed: ${e.message}")
         }
     }
 
@@ -82,25 +185,38 @@ object Player {
         tickJob = scope.launch {
             while (true) {
                 delay(200)
-                val p = try { mp?.currentPosition?.toLong() ?: positionMs } catch (_: Exception) { positionMs }
-                if (playing) positionMs = p.coerceAtLeast(positionMs.coerceAtMost(p))
-                val d = try { mp?.duration?.toLong() ?: 0L } catch (_: Exception) { 0L }
-                if (d > 0) durationMs = d
-                if (playing && positionMs >= durationMs && durationMs > 0) { positionMs = durationMs }
+                if (playing) {
+                    val p = exo?.currentPosition?.toLong() ?: positionMs
+                    if (p >= 0) positionMs = p
+                }
+                val d = exo?.duration ?: 0L
+                if (d > 0 && d != C.TIME_UNSET) durationMs = d
             }
         }
     }
 
     fun toggle() {
-        val m = mp ?: run { if (current != null) playAt(index); return }
+        val p = exo
+        if (p == null) {
+            if (current != null) {
+                if (playing) playing = false else playAt(index)
+            }
+            return
+        }
+        // ExoPlayer 在缓冲/未准备好时也可以先把 playWhenReady 改好；准备好后自动按它播或停。
+        playing = !playing
         try {
-            if (m.isPlaying) { m.pause(); playing = false } else { m.start(); playing = true }
-        } catch (_: Exception) {}
+            p.playWhenReady = playing
+            android.util.Log.d(TAG, if (playing) "resumed" else "paused")
+        } catch (e: Exception) {
+            toast = "播放控制失败：${e.message}"
+            android.util.Log.w(TAG, "toggle failed: ${e.message}")
+        }
     }
 
     fun seekTo(ms: Long) {
         positionMs = ms.coerceIn(0, maxOf(durationMs, 1))
-        try { mp?.seekTo(positionMs.toInt()) } catch (_: Exception) {}
+        try { exo?.seekTo(positionMs) } catch (_: Exception) {}
     }
 
     fun next() { if (queue.isNotEmpty()) playAt((index + 1) % queue.size) }
