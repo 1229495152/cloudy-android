@@ -42,7 +42,7 @@ object LegacyPlayer {
                     if (d > 0) durationMs = d.toLong()
                 } catch (_: Exception) { }
             }
-            onState?.invoke()
+            if (playing) onState?.invoke()
             if (ticking) handler.postDelayed(this, 200)
         }
     }
