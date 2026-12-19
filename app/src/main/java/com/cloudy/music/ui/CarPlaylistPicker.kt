@@ -21,8 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.Account
+import com.cloudy.music.CAR_FM_LIST_ID
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
+import com.cloudy.music.Player
 import com.cloudy.music.Prefs
 import com.cloudy.music.UI
 
@@ -66,15 +68,43 @@ fun CarPlaylistPickerScreen(onClose: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
 
-        if (Account.playlists.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Label(
-                    if (Account.loading) "正在加载歌单…" else "登录后可以挑选横屏歌单栏要显示的歌单",
-                    13, FontWeight.Normal, p.muted,
-                )
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            // 常驻私人FM（可勾选是否显示在横屏歌单条里）
+            item {
+                val fmChecked = UI.carFmShow
+                Row(
+                    Modifier.fillMaxWidth().height(64.dp)
+                        .clip(RoundedCornerShape(Corners.card.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            UI.carFmShow = !fmChecked
+                            Prefs.putBool("car_fm_show", !fmChecked)
+                        }.padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CoverImage(Player.current?.cover ?: "", 46.dp, Corners.small)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label("私人FM", 14, FontWeight.Medium, p.text, maxLines = 1, letterSpacing = (-0.1).sp)
+                        Label("常驻歌单 · 尝新 / 熟悉 / 心动三种模式，详情里可切换", 11, FontWeight.Normal, p.muted)
+                    }
+                    Icon(
+                        if (fmChecked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        if (fmChecked) "已勾选" else "未勾选",
+                        tint = if (fmChecked) p.accent else p.faint,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            if (Account.playlists.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
+                        Label(
+                            if (Account.loading) "正在加载歌单…" else "登录后可以挑选更多歌单",
+                            13, FontWeight.Normal, p.muted,
+                        )
+                    }
+                }
+            } else {
                 items(Account.playlists.size) { i ->
                     val pl = Account.playlists[i]
                     val checked = pl.id in UI.carPlaylistIds

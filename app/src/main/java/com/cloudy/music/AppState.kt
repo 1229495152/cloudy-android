@@ -17,6 +17,9 @@ object MiniGeom {
 
 enum class RootTab { HOME, FM, MINE }
 
+/** 横屏歌单条里的常驻私人FM（可勾选是否显示）。 */
+const val CAR_FM_LIST_ID = -6L
+
 /** 播放页背景（Cloudy 的 backdrop 场景 backdropScenes，顺序与原名照搬）。 */
 enum class BackdropStyle(val label: String) {
     STATIC("静态"),
@@ -71,6 +74,8 @@ object UI {
     var commentsOpen by mutableStateOf(false)
     /** 横屏歌单栏只显示勾选的歌单；空集合 = 显示全部。 */
     var carPlaylistIds by mutableStateOf<Set<Long>>(emptySet())
+    /** 横屏常驻「私人FM」歌单是否显示（独立于歌单勾选，默认显示）。 */
+    var carFmShow by mutableStateOf(true)
     /** 横屏歌单栏挑选页。 */
     var carPlaylistPickerOpen by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */

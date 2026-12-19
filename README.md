@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.2
+**作者：白菜不是Cabbage** · v2.1.3
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,12 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.3 新增
+
+- **横屏常驻「私人FM」歌单**：横屏左侧歌单条最上方固定加入私人FM（`CAR_FM_LIST_ID = -6L`），封面跟随当前歌曲；设置 → 横屏歌单栏里可以单独勾选显示/隐藏（`car_fm_show`，默认显示，独立于用户歌单勾选）
+- 横屏点私人FM → 歌单详情面板显示「私人FM · 模式」标题和三个模式分段（尝新模式 / 熟悉模式 / 心动模式）；切换模式后清空 FM 缓存按 `NetEase.fmSongs(mode)` 重新拉 3 首；点歌即播放并收起详情
+- 设置歌单挑选页始终包含「私人FM · 常驻歌单」一行；用户歌单的筛选逻辑不变
 
 ## v2.1.2 新增
 

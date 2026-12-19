@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         UI.showHotComments = Prefs.getBool("show_comments", true)
         UI.carPlaylistIds = Prefs.getString("car_playlist_ids")
             .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
+        UI.carFmShow = Prefs.getBool("car_fm_show", true)
         enableEdgeToEdge()
         setContent { Root() }
     }

@@ -89,6 +89,7 @@ fun CarModeScreen() {
     }
 
     var detailOpen by remember { mutableStateOf(false) }
+    var fmMode by remember { mutableStateOf(FmMode.EVERGREEN) }
     var detailAnimSeen by remember { mutableStateOf(false) }
     // 歌单详情推拉期间暂停动态背景与歌词刷新，GPU/CPU 全给宽度动画
     LaunchedEffect(detailOpen) {
@@ -126,21 +127,26 @@ fun CarModeScreen() {
         if (liked != null && songs.containsKey(liked)) songs = songs - liked
     }
 
-    val baseLists: List<CarList> = if (Account.playlists.isNotEmpty()) {
+    val fmList = CarList(CAR_FM_LIST_ID, "私人FM", track?.cover ?: "", 3, kind = 6)
+    val userBase: List<CarList> = if (Account.playlists.isNotEmpty()) {
         Account.playlists.map { CarList(it.id, it.name, it.cover, it.trackCount, it.specialType) }
     } else builtInLists
-    // 设置里勾选了横屏歌单栏就只显示勾选的；没勾选（或都不在当前歌单里）则显示全部
-    val lists: List<CarList> = if (Account.playlists.isNotEmpty() && UI.carPlaylistIds.isNotEmpty()) {
-        baseLists.filter { it.id in UI.carPlaylistIds }.ifEmpty { baseLists }
-    } else baseLists
+    // 设置里勾选了横屏歌单栏就只显示勾选的用户歌单；常驻私人FM 独立开关、默认显示
+    val userLists: List<CarList> = if (Account.playlists.isNotEmpty() && UI.carPlaylistIds.isNotEmpty()) {
+        userBase.filter { it.id in UI.carPlaylistIds }.ifEmpty { userBase }
+    } else userBase
+    val baseLists: List<CarList> = (if (UI.carFmShow) listOf(fmList) else emptyList()) + userLists
+    val lists: List<CarList> = baseLists
 
     fun loadSongs(list: CarList) {
         if (songs[list.id] != null) return
+        val fmApi = fmMode.api
         scope.launch {
             songsLoading = true
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     when {
+                        list.id == CAR_FM_LIST_ID -> NetEase.fmSongs(fmApi)
                         list.id == -3L -> NetEase.newsong(50)
                         list.kind == 5 -> {
                             val uid = Account.profile?.uid
@@ -152,6 +158,21 @@ fun CarModeScreen() {
                 }.getOrDefault(emptyList())
             }
             songs = songs + (list.id to loaded)
+            songsLoading = false
+        }
+    }
+
+    /** 横屏私人FM详情里切换模式：清掉 FM 缓存并按新模式重新拉 3 首。 */
+    fun loadFmMode(next: FmMode) {
+        if (fmMode == next && songs[CAR_FM_LIST_ID] != null) return
+        fmMode = next
+        songs = songs - CAR_FM_LIST_ID
+        scope.launch {
+            songsLoading = true
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { NetEase.fmSongs(next.api) }.getOrDefault(emptyList())
+            }
+            songs = songs + (CAR_FM_LIST_ID to loaded)
             songsLoading = false
         }
     }
@@ -194,6 +215,8 @@ fun CarModeScreen() {
                         detailOpen = false
                     }
                 },
+                fmMode = fmMode,
+                onPickFmMode = { loadFmMode(it) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
@@ -228,6 +251,8 @@ private fun CarStage(
     track: Track?,
     onCloseDetail: () -> Unit,
     onPickSong: (Long, Int) -> Unit,
+    fmMode: FmMode,
+    onPickFmMode: (FmMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -254,6 +279,8 @@ private fun CarStage(
                     loading = curLoading,
                     onClose = onCloseDetail,
                     onPlay = onPlayStable,
+                    fmMode = if (cur.id == CAR_FM_LIST_ID) fmMode else null,
+                    onFmMode = if (cur.id == CAR_FM_LIST_ID) onPickFmMode else null,
                     modifier = panelModifier,
                 )
             }
@@ -451,6 +478,8 @@ private fun CarSongPanel(
     loading: Boolean,
     onClose: () -> Unit,
     onPlay: (Int) -> Unit,
+    fmMode: FmMode? = null,
+    onFmMode: ((FmMode) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -468,7 +497,11 @@ private fun CarSongPanel(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        if (loading) "加载中…" else "${songs.size} 首",
+                        when {
+                            fmMode != null -> "私人FM · ${fmMode.label}"
+                            loading -> "加载中…"
+                            else -> "${songs.size} 首"
+                        },
                         color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp, fontWeight = FontWeight.Normal,
                     )
                 }
@@ -478,6 +511,16 @@ private fun CarSongPanel(
                     modifier = Modifier.size(26.dp).clip(CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
                 )
+            }
+            if (fmMode != null && onFmMode != null) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    SegmentedControl(
+                        options = FmMode.entries.map { it.label },
+                        selected = fmMode.ordinal,
+                        onSelect = { onFmMode(FmMode.entries[it]) },
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             when {
