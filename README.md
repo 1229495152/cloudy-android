@@ -30,17 +30,19 @@
 
 ▶ 完整视频：[`media/demo-landscape.mp4`](media/demo-landscape.mp4)（22.7s，原录屏 1760×720）
 
-### 宣传片（60s，4K60）
+### 宣传片（60s · 1080P60 · 实机录屏版）
 
-> 《你的下一个网易云，何必是网易云》——7 个镜头：标题 → 三栏界面 → 私人FM 三种口味 → 液态玻璃与逐字歌词 → 横屏车载 → 手机·平板·车机 → 结尾版本说明。
+> 《你的下一个网易云，何必是网易云》——8 个镜头，**每一个产品镜头里播放的都是真机操作录屏（OffthreadVideo 视频），不是静态截图**：
+> 标题（实时正在播放）→ 首页滚动 → 私人FM 三模式切换 → 正在播放（点开播放 / 液态玻璃 / 逐字歌词）→ 设置（120Hz / 背景 / 歌词）→ 横屏车载 → 手机 · 平板 · 车机（多路录屏）→ 结尾。
 
 [![16:9 宣传片预览](media/promo-16x9-preview.gif)](media/promo-16x9-1080p.mp4)
 
-- 16:9 预览 GIF · [1080p 版本（仓库内）](media/promo-16x9-1080p.mp4) · [4K60 版本（GitHub Releases）](https://github.com/1229495152/cloudy-android/releases/latest)
-- 9:16 竖屏版：[预览 GIF](media/promo-9x16-preview.gif) · [1080p 版本（仓库内）](media/promo-9x16-1080p.mp4) · [4K60 版本（GitHub Releases）](https://github.com/1229495152/cloudy-android/releases/latest)
+- 16:9：预览 GIF · [1080p60 版本（仓库内）](media/promo-16x9-1080p.mp4) · [1080P60 原始版（GitHub Releases）](https://github.com/1229495152/cloudy-android/releases/latest)
+- 9:16 竖屏版：[预览 GIF](media/promo-9x16-preview.gif) · [1080p60 版本（仓库内）](media/promo-9x16-1080p.mp4) · [1080P60 原始版（GitHub Releases）](https://github.com/1229495152/cloudy-android/releases/latest)
 - 分镜拼图：[`docs/screenshots/storyboard.png`](docs/screenshots/storyboard.png)
+- 录屏素材全部取自三星 SM-W7024 真机（1080×2640 竖屏与 1760×720 横屏），开启 DND 屏蔽通知图标。
 
-> 说明：GitHub 单文件限制 100MB，4K60 成片（约 289MB/个）放在 Releases 附件里；仓库内保留了 1080p 压缩版本与动图预览。
+> 说明：宣传片以 DrawAI 1080p30 工程渲染，再用 FFmpeg 混合插帧输出 1080p60（1920×1080 / 1080×1920 @60fps）。GitHub 单文件限制 100MB，仓库内保留压缩版，Release 里放原始 1080P60 成片。
 
 ---
 
@@ -138,7 +140,7 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 - 主力版实测：红米 K60 Pro（HyperOS / Android 15，1440×3200，120Hz）——正在播放与车载模式约 122fps、导航栏隐藏、后台播放前台服务存活；三星 SM-W7024（Android 14，1080×2640）——安装、启动、首页、播放、私人FM、正在播放、设置、横屏车载均正常。
 - 兼容版、经典版：在三星 SM-W7024（Android 14）上完成安装 / 启动 / 首页加载 / 点歌播放的冒烟测试。
 - **Android 4.4–11 真机尚未实测**；兼容版（minSdk 23）与经典版（minSdk 19）是根据 API 级别与依赖最低版本做的兼容构建，老设备上可能遇到厂商 ROM 差异、TLS（经典版内置 TLS 1.2 兼容助手）或 MediaPlayer 行为差异。
-- 已知限制：4K60 宣传片由 1080p30 DrawAI 工程经 FFmpeg 混合插帧 + Lanczos 放大输出（DrawAI 工程规格上限为 1920 宽 / 30fps），不是原生 4K 渲染；产品截图级小字在 4K 上不会增加真实细节。Android 5.x 只能使用经典版（兼容版 minSdk 23）。
+- 已知限制：宣传片以 DrawAI 1080p30 工程渲染（工程规格上限 1920 宽 / 30fps），再用 FFmpeg 混合插帧输出 1080p60；如需 4K 可自行再放大。Android 5.x 只能使用经典版（兼容版 minSdk 23）。
 - 登录使用网易云公开接口，接口随平台策略调整可能失效；登录后可用音质取决于你账号的权益，本项目不做任何绕过或破解。
 
 ## 目录结构
@@ -149,7 +151,7 @@ CloudyAndroid/
 ├── compat/                  兼容版：Android 6–11，复用 app 源码与资源，独立清单与 legacy 签名
 ├── classic/                 经典版：Android 4.4+，原生 View + MediaPlayer，无 Compose
 ├── dist/                    三个可直接安装的 APK
-├── media/                   实机录屏、宣传片（压缩版）与动画 GIF 预览
+├── media/                   实机录屏、宣传片（1080p60 压缩版 + 动图预览）
 ├── docs/
 │   ├── screenshots/         实机截图与分镜图
 │   ├── OWNERSHIP.md         作者标识与知识产权指纹清单
