@@ -55,7 +55,7 @@ import kotlinx.coroutines.withContext
  *  · 逐字歌词、进度可点、点击封面区域可收起
  */
 @Composable
-fun NowPlayingScreen(closing: Boolean = false, onClose: () -> Unit, onClosed: () -> Unit = {}) {
+fun NowPlayingScreen(closing: Boolean = false, skipIntro: Boolean = false, onClose: () -> Unit, onClosed: () -> Unit = {}) {
     val t = Player.current ?: return
     var coverColors by remember(t.cover) { mutableStateOf<List<Color>>(emptyList()) }
     LaunchedEffect(t.cover) {
@@ -65,7 +65,7 @@ fun NowPlayingScreen(closing: Boolean = false, onClose: () -> Unit, onClosed: ()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxHeight > maxWidth * 1.2f) {
-            NowPlayingPortrait(t, tint, onClose, closing, onClosed)
+            NowPlayingPortrait(t, tint, onClose, closing, onClosed, skipIntro)
         } else {
             Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
                 Backdrop(UI.backdrop, tint, Player.playing)
@@ -84,12 +84,13 @@ private fun NowPlayingPortrait(
     onClose: () -> Unit,
     closing: Boolean,
     onClosed: () -> Unit,
+    skipIntro: Boolean = false,
 ) {
     var coverFinal by remember { mutableStateOf<Rect?>(null) }
     var titleFinal by remember { mutableStateOf<Rect?>(null) }
     var lyricsFinal by remember { mutableStateOf<Rect?>(null) }
     var playFinal by remember { mutableStateOf<Rect?>(null) }
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(if (skipIntro) 1f else 0f) }
     LaunchedEffect(coverFinal, titleFinal, lyricsFinal, closing) {
         if (!closing && progress.value < 1f && coverFinal != null && titleFinal != null && lyricsFinal != null) {
             if (MiniGeom.cover == null) progress.snapTo(1f)
@@ -472,9 +473,12 @@ private fun NowPlayingLandscape(t: Track, tint: Color, onClose: () -> Unit) {
 /** 封面：加载完淡入（Cloudy 的 loadedIn）。 */
 @Composable
 internal fun CoverImageFade(url: String, size: Dp, corner: Int) {
-    val a = remember(url) { Animatable(0f) }
-    LaunchedEffect(url) { a.animateTo(1f, tween(MotionTokens.FADE, easing = MotionTokens.ease)) }
-    Box(Modifier.graphicsLayer { alpha = 0.35f + 0.65f * a.value }) { CoverImage(url, size, corner) }
+    val cached = remember(url) { cachedCover(url) }
+    val a = remember(url) { Animatable(if (cached != null) 1f else 0f) }
+    LaunchedEffect(url) { if (a.value < 1f) a.animateTo(1f, tween(MotionTokens.FADE, easing = MotionTokens.ease)) }
+    Box(Modifier.graphicsLayer { alpha = if (cached != null) 1f else 0.35f + 0.65f * a.value }) {
+        CoverImage(url, size, corner)
+    }
 }
 
 @Composable

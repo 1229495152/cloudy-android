@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.9.0
+**作者：白菜不是Cabbage** · v2.0.0
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,15 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.0.0 新增
+
+- **消除封面黑闪**：`CoverImage` 用内存缓存同步初始化（`cachedCover`），共享元素动画/重组首帧直接有图；`CoverImageFade` 命中缓存时 alpha 直接 1；横屏封面块只保留一个调用点，不再随 `detailOpen` 分支销毁重建
+- **歌词扫光按 Cloudy `lyric_sweep.go` 重写**：新增 `LyricClock`（按真实经过时间外推 + 指数平滑追 ExoPlayer 位置，偏差 >60ms 或暂停/切歌直接跳）；`SweepLine` 双层文字，上层在 `CompositingStrategy.Offscreen` 图层里用 `LinearGradient + BlendMode.DstIn` 做约 0.3em 柔边遮罩，逐帧更新，只重绘当前行
+- **横屏歌单详情真正宽度动画**：`animateDpAsState` 0↔276dp，收起 `[歌单条+封面块 0.45 / 歌词 0.55]`，展开时封面块与歌词共享剩余宽度连续收缩，封面块被推向右到中栏、歌词在右栏；详情与返回都连续
+- **设置 → 横屏歌单栏**：新增 `CarPlaylistPickerScreen`，勾选歌单存入 `car_playlist_ids`；横屏左侧只显示勾选的歌单（不勾 = 全部显示）
+- **横竖屏切换过渡**：`CloudyApp` 的 orientation `AnimatedContent` 改 280ms 交叉淡入 + 0.95 缩放；横屏转回竖屏时若正在播放自动进入竖屏播放详情（`skipIntro` 走淡入，不重播迷你条展开动画），竖屏播放页转横屏时淡出交给 CarMode
+- **播放栏**：红心喜欢/取消（`/api/song/like` + `Account.likedIds` 同步）与四模式（顺序/循环/单曲/随机）在竖屏和横屏封面栏下都可用；顺序到末尾停止、列表循环、单曲重播、随机换歌
 
 ## v1.9.0 新增
 

@@ -127,8 +127,8 @@ fun CloudyApp() {
                     transitionSpec = {
                         if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
                         else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
-                            scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.97f) togetherWith
-                            fadeOut(tween(MotionTokens.LEAVE))
+                            scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.95f) togetherWith
+                            fadeOut(tween(MotionTokens.PANE, easing = MotionTokens.ease))
                     },
                     label = "orientationMode",
                 ) { isWide ->
@@ -357,12 +357,16 @@ private fun MiniLyricLine(modifier: Modifier = Modifier) {
             val progress = remember(line, next) { mutableFloatStateOf(0f) }
             val playing = Player.playing
             LaunchedEffect(line, next, playing) {
-                fun calc(pos: Long): Float =
-                    ((pos - line.timeMs).toFloat() / (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                progress.floatValue = calc(Player.positionNow())
+                fun calc(pos: Double): Float =
+                    ((pos - line.timeMs) / (next - line.timeMs).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+                val init = LyricClock.frame(System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing)
+                progress.floatValue = calc(init)
                 if (!playing) return@LaunchedEffect
                 while (isActive) {
-                    withFrameNanos { progress.floatValue = calc(Player.positionNow()) }
+                    withFrameNanos { ns ->
+                        val pos = LyricClock.frame(ns, Player.current?.id ?: -1L, Player.positionNow(), true)
+                        progress.floatValue = calc(pos)
+                    }
                 }
             }
             val baseStyle = TextStyle(

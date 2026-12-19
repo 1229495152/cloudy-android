@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
@@ -114,9 +115,13 @@ fun CarModeScreen() {
         if (liked != null && songs.containsKey(liked)) songs = songs - liked
     }
 
-    val lists: List<CarList> = if (Account.playlists.isNotEmpty()) {
+    val baseLists: List<CarList> = if (Account.playlists.isNotEmpty()) {
         Account.playlists.map { CarList(it.id, it.name, it.cover, it.trackCount, it.specialType) }
     } else builtInLists
+    // 设置里勾选了横屏歌单栏就只显示勾选的；没勾选（或都不在当前歌单里）则显示全部
+    val lists: List<CarList> = if (Account.playlists.isNotEmpty() && UI.carPlaylistIds.isNotEmpty()) {
+        baseLists.filter { it.id in UI.carPlaylistIds }.ifEmpty { baseLists }
+    } else baseLists
 
     fun loadSongs(list: CarList) {
         if (songs[list.id] != null) return
@@ -162,16 +167,16 @@ fun CarModeScreen() {
                 modifier = Modifier.width(78.dp).fillMaxHeight(),
             )
 
-            // 二级：被点开的歌单（名字 + 里面的歌），收起后不留按钮
-            AnimatedVisibility(
-                visible = detailOpen && selected != null,
-                enter = slideInHorizontally(tween(MotionTokens.PANE, easing = MotionTokens.ease)) { -it / 3 } +
-                    fadeIn(tween(MotionTokens.PANE)),
-                exit = slideOutHorizontally(tween(MotionTokens.LEAVE)) { -it / 3 } +
-                    fadeOut(tween(MotionTokens.LEAVE)),
-            ) {
-                val cur = selected
-                if (cur != null) {
+            // 二级：被点开的歌单（名字 + 里面的歌）。用宽度动画 0↔276dp，
+            // 展开时平滑把右边的封面块推过去，收起时平滑拉回，不重建封面（避免重新加载黑闪）。
+            val detailW by animateDpAsState(
+                targetValue = if (detailOpen && selected != null) 276.dp else 0.dp,
+                animationSpec = tween(MotionTokens.PANE, easing = MotionTokens.ease),
+                label = "carDetailW",
+            )
+            val cur = selected
+            if (cur != null) {
+                Box(Modifier.width(detailW).fillMaxHeight().clipToBounds()) {
                     CarSongPanel(
                         list = cur,
                         songs = songs[cur.id] ?: emptyList(),
@@ -193,32 +198,20 @@ fun CarModeScreen() {
                 val coverSize: Dp = minOf(
                     maxHeight - 190.dp,
                     300.dp,
-                    (maxWidth * 0.36f).coerceAtLeast(100.dp),
                 ).coerceAtLeast(100.dp)
-                val centerBlockW = coverSize + 60.dp
                 Row(
                     Modifier.fillMaxSize().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (detailOpen) {
-                        // 展开（三栏）：[歌单条 + 歌单详情] | [封面 + 歌名/进度/控制] | 歌词（右半）
-                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
-                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            CenteredLyrics(
-                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                                activeSize = 26, nearSize = 17, farSize = 13,
-                            )
-                        }
-                    } else {
-                        // 收起（两栏）：[歌单条 + 封面/歌名/控制] 作为一个整体占左半区（封面在左半区偏中间靠右），
-                        // 歌词占右半区并水平、垂直居中。
-                        CarCenterBlock(track, coverSize, Modifier.weight(0.45f).fillMaxHeight())
-                        Box(Modifier.weight(0.55f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            CenteredLyrics(
-                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                                activeSize = 26, nearSize = 17, farSize = 13,
-                            )
-                        }
+                    // 始终固定的单一结构：封面块 weight(0.45) + 歌词 weight(0.55)。
+                    // 详情面板宽度增长时 content 可用宽度变小，两栏一起连续收缩，
+                    // 封面块被自然推向右边，不会因为条件分支切换而重建/黑闪。
+                    CarCenterBlock(track, coverSize, Modifier.weight(0.45f).fillMaxHeight())
+                    Box(Modifier.weight(0.55f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        CenteredLyrics(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            activeSize = 26, nearSize = 17, farSize = 13,
+                        )
                     }
                 }
             }

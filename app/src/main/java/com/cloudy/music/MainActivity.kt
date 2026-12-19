@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
 import com.cloudy.music.ui.CommentsScreen
 import com.cloudy.music.ui.DonateScreen
@@ -40,6 +41,8 @@ class MainActivity : ComponentActivity() {
         Prefs.init(this)
         Player.init(applicationContext)
         UI.showHotComments = Prefs.getBool("show_comments", true)
+        UI.carPlaylistIds = Prefs.getString("car_playlist_ids")
+            .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
         enableEdgeToEdge()
         setContent { Root() }
     }
@@ -52,15 +55,28 @@ private fun Root() {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         var npClosing by remember { mutableStateOf(false) }
+        var enterByRotation by remember { mutableStateOf(false) }
+        var lastLandscape by remember { mutableStateOf(landscape) }
         LaunchedEffect(UI.nowPlayingOpen, landscape) {
             if (!UI.nowPlayingOpen || landscape) npClosing = false
         }
+        // 横屏 → 竖屏：直接落回竖屏播放详情页，并用淡入过渡（跳过迷你条展开动画）
+        LaunchedEffect(landscape) {
+            if (lastLandscape != landscape) {
+                if (!landscape && Player.current != null) {
+                    enterByRotation = true
+                    UI.nowPlayingOpen = true
+                }
+                lastLandscape = landscape
+            }
+        }
         val canBack = !landscape && (
-            UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
+            UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
                 UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
             )
         BackHandler(enabled = canBack) {
             when {
+                UI.carPlaylistPickerOpen -> UI.carPlaylistPickerOpen = false
                 UI.commentsOpen -> UI.commentsOpen = false
                 UI.nowPlayingOpen -> if (!npClosing) npClosing = true
                 UI.playlistOpen != null -> UI.playlistOpen = null
@@ -79,14 +95,19 @@ private fun Root() {
         // 收起时先在页面内把元素平移动画回迷你条位置，再移除覆盖层。
         AnimatedVisibility(
             visible = UI.nowPlayingOpen && !landscape,
-            enter = androidx.compose.animation.EnterTransition.None,
-            exit = androidx.compose.animation.ExitTransition.None,
+            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+            else if (enterByRotation) fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease))
+            else androidx.compose.animation.EnterTransition.None,
+            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+            else fadeOut(tween(200, easing = MotionTokens.ease)),
         ) {
             NowPlayingScreen(
                 closing = npClosing,
+                skipIntro = enterByRotation,
                 onClose = { if (!npClosing) npClosing = true },
                 onClosed = {
                     npClosing = false
+                    enterByRotation = false
                     UI.nowPlayingOpen = false
                     UI.commentsOpen = false
                 },
@@ -112,6 +133,11 @@ private fun Root() {
             else fadeOut(tween(MotionTokens.LEAVE)) +
                 scaleOut(tween(MotionTokens.LEAVE), targetScale = 0.96f),
         ) { DonateScreen(onClose = { UI.donateOpen = false }) }
+
+        // 横屏歌单栏挑选（设置 → 横屏歌单栏）
+        if (UI.carPlaylistPickerOpen && !landscape) {
+            CarPlaylistPickerScreen(onClose = { UI.carPlaylistPickerOpen = false })
+        }
 
         // 登录对话框（扫码 / Cookie）
         if (UI.loginDialogOpen && !landscape) LoginDialog(onClose = { UI.loginDialogOpen = false })

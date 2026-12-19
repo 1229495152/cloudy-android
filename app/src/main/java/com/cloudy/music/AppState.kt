@@ -67,6 +67,10 @@ object UI {
     var showHotComments by mutableStateOf(true)
     /** 全部评论二级页。 */
     var commentsOpen by mutableStateOf(false)
+    /** 横屏歌单栏只显示勾选的歌单；空集合 = 显示全部。 */
+    var carPlaylistIds by mutableStateOf<Set<Long>>(emptySet())
+    /** 横屏歌单栏挑选页。 */
+    var carPlaylistPickerOpen by mutableStateOf(false)
 
     /** 首页搜索抽屉。 */
     var searchOpen by mutableStateOf(false)

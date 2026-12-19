@@ -27,7 +27,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +46,35 @@ import com.cloudy.music.CloudySans
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
 import kotlinx.coroutines.isActive
+import kotlin.math.exp
+
+/**
+ * 歌词时钟（照 Cloudy lyric_sweep.go 的 lyricClock）：
+ * ExoPlayer 的 currentPosition 以约 10ms 步进跳动，直接拿来画会让扫光一顿一顿。
+ * 这里每帧按真实流逝时间外推，再用指数平滑追上播放器位置；偏差超过 60ms（seek/切歌/卡顿）直接跳过去。
+ */
+internal object LyricClock {
+    private var lastNs = 0L
+    private var shownMs = 0.0
+    private var trackId = -1L
+
+    fun frame(nowNs: Long, id: Long, posMs: Long, playing: Boolean): Double {
+        if (nowNs == lastNs && id == trackId) return shownMs
+        val dtMs = (nowNs - lastNs) / 1_000_000.0
+        if (!playing || lastNs == 0L || id != trackId || dtMs <= 0.0 || dtMs > 250.0) {
+            shownMs = posMs.toDouble()
+        } else {
+            val guess = shownMs + dtMs
+            val off = posMs - guess
+            val next = if (off > 60.0 || off < -60.0) posMs.toDouble()
+            else guess + off * (1.0 - exp(-dtMs / 80.0))
+            shownMs = maxOf(next, shownMs) // 只前进，避免几毫秒的倒退造成闪烁
+        }
+        lastNs = nowNs
+        trackId = id
+        return shownMs
+    }
+}
 
 /**
  * 居中歌词舞台：当前句在正中逐字点亮，上下各两句按距离变淡变小，
@@ -122,21 +155,26 @@ fun CenteredLyrics(
 
 @Composable
 private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, nextMs: Long) {
-    // 每帧读取 ExoPlayer 当前位置来更新扫光进度（与屏幕刷新率同步，最多 120Hz）；
-    // 进度在 draw 阶段读取，只重绘当前行的白色遮罩，不触发重组。
+    // 1) 平滑时钟：每帧用 LyricClock 外推并追上播放器位置（消除 currentPosition 的 10ms 跳变）
+    // 2) 双层文字：底层半透明、上层纯白；上层在独立离屏层里用水平渐变 + DstIn 柔边遮罩，
+    //    遮罩右边界随帧移动，形成 Cloudy 那种柔软、连续、不抖的跟唱高光。
     val progress = remember(text, startMs, nextMs) { mutableFloatStateOf(0f) }
     val playing = Player.playing
     LaunchedEffect(text, startMs, nextMs, playing) {
-        fun calc(pos: Long): Float =
-            ((pos - startMs).toFloat() / (nextMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-        progress.floatValue = calc(Player.positionNow())
+        fun calc(pos: Double): Float =
+            (((pos - startMs) / (nextMs - startMs).coerceAtLeast(1)).toFloat()).coerceIn(0f, 1f)
+        val init = LyricClock.frame(System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing)
+        progress.floatValue = calc(init)
         if (!playing) return@LaunchedEffect
         while (isActive) {
-            withFrameNanos { progress.floatValue = calc(Player.positionNow()) }
+            withFrameNanos { ns ->
+                val pos = LyricClock.frame(ns, Player.current?.id ?: -1L, Player.positionNow(), true)
+                progress.floatValue = calc(pos)
+            }
         }
     }
     val baseStyle = TextStyle(
-        color = Color.White.copy(alpha = 0.42f * alpha),
+        color = Color.White.copy(alpha = 0.38f * alpha),
         fontSize = size.sp,
         lineHeight = (size * 1.35f).sp,
         fontFamily = CloudySans,
@@ -153,12 +191,27 @@ private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, next
                 style = litStyle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.matchParentSize().drawWithContent {
-                    val w = this@drawWithContent.size.width
-                    clipRect(right = w * progress.floatValue) {
-                        this@drawWithContent.drawContent()
-                    }
-                },
+                modifier = Modifier.matchParentSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val w = this@drawWithContent.size.width
+                        val h = this@drawWithContent.size.height
+                        if (w <= 0f) return@drawWithContent
+                        val x = (w * progress.floatValue).coerceIn(0f, w)
+                        val feather = (h * 0.085f).coerceIn(3f, 26f)
+                        val start = ((x - feather) / w).coerceIn(0f, 1f)
+                        val end = ((x + feather) / w).coerceIn(0f, 1f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Black,
+                                start to Color.Black,
+                                end to Color.Transparent,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
             )
         }
     }

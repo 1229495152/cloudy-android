@@ -33,6 +33,12 @@ private val cache: MutableMap<String, ImageBitmap> = Collections.synchronizedMap
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 120
 })
 
+/** 同步取内存里已加载的封面（用于共享元素动画首帧不黑闪）。 */
+fun cachedCover(url: String): ImageBitmap? {
+    if (url.isBlank()) return null
+    return synchronized(cache) { cache[url.replace("http://", "https://")] }
+}
+
 private suspend fun loadBitmap(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
     synchronized(cache) { cache[url] }?.let { return@withContext it }
     try {
@@ -55,8 +61,12 @@ private suspend fun loadBitmap(url: String): ImageBitmap? = withContext(Dispatch
 @Composable
 fun CoverImage(url: String, size: Dp, corner: Int = 14) {
     val p = LocalCloudyPalette.current
-    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) { if (url.isNotBlank()) bmp = loadBitmap(url.replace("http://", "https://")) }
+    val norm = url.replace("http://", "https://")
+    // 先用同步缓存初始化，已经加载过的封面在重组/共享元素动画里不会先闪一帧空黑框
+    var bmp by remember(norm) { mutableStateOf(cachedCover(url)) }
+    LaunchedEffect(norm) {
+        if (norm.isNotBlank() && bmp == null) bmp = loadBitmap(norm)
+    }
     Box(Modifier.size(size).clip(RoundedCornerShape(corner.dp)).background(p.hover)) {
         bmp?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }

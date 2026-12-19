@@ -84,6 +84,17 @@ fun SettingsScreen() {
                 })
             }
             DividerLine()
+            // 横屏歌单栏：只显示勾选的歌单
+            SettingsRow(
+                "横屏歌单栏",
+                if (UI.carPlaylistIds.isEmpty()) "当前显示全部歌单 · 点击挑选要显示的歌单"
+                else "已选 ${UI.carPlaylistIds.size} 个歌单",
+            ) {
+                PressableCapsule(onClick = { UI.carPlaylistPickerOpen = true }) {
+                    Label("选择", 13, FontWeight.SemiBold, p.accent)
+                }
+            }
+            DividerLine()
             // 深色模式：点这一行，新主题从这一行圆形扩散（themeReveal）
             SettingsRow("深色模式", "点击切换 · 新主题从这一行圆形扩散") {
                 Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
@@ -118,7 +129,7 @@ fun SettingsScreen() {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v1.9.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.0.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }
