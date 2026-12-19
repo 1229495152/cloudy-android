@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.4
+**作者：白菜不是Cabbage** · v2.1.5
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,12 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.5 新增
+
+- **正式 release 构建（R8 混淆 + 资源压缩）**：APK 从约 95MB 降到约 26MB，运行性能比 debug 构建明显更好；release 用与 debug 相同的签名，可直接覆盖安装，登录状态和设置保留
+- **播放页展开完成后跳过底层绘制**：`UI.npSettled` 在展开动画结束后为 true，首页 / 迷你条 / Haze 模糊 / 底部导航都不再绘制（保留组合与滚动状态），把 GPU 留给播放页动态背景与逐字歌词；开始收起时立即恢复底层绘制
+- 在红米 K60 Pro（HyperOS V816 / Android 15 / 1440×3200 120Hz）上验证：v2.1.4 播放页实测 4 秒 486 帧（约 121fps，50th 8ms / 90th 9ms / 99th 13ms）；播放页内系统导航栏 `visible=false`，截图底部 56px 无白色手势条
 
 ## v2.1.4 新增
 

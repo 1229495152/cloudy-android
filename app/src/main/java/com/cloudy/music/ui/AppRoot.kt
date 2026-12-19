@@ -59,6 +59,7 @@ import android.app.Activity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,7 +135,10 @@ fun CloudyApp() {
                     } else {
                         val hazeState = rememberHazeState()
                         val blurStyle = remember { HazeBlurStyle { blurRadius(18.dp) } }
-                        Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().drawWithContent {
+                            // 播放页完全展开并盖住底层后，跳过首页 / 迷你条 / 底栏的绘制与 Haze 模糊
+                            if (!(UI.nowPlayingOpen && UI.npSettled)) drawContent()
+                        }) {
                             Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
                                 PageHost(Modifier.fillMaxSize())
                             }

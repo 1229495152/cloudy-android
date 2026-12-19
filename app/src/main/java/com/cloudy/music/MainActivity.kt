@@ -78,6 +78,15 @@ private fun Root() {
         var npClosing by remember { mutableStateOf(false) }
         var enterByRotation by remember { mutableStateOf(false) }
         var lastLandscape by remember { mutableStateOf(landscape) }
+        LaunchedEffect(UI.nowPlayingOpen, npClosing, landscape) {
+            if (!UI.nowPlayingOpen || npClosing || landscape) {
+                UI.npSettled = false
+                return@LaunchedEffect
+            }
+            // 展开动画 520ms，结束后底层首页 / 迷你条完全被盖住，可以跳过绘制
+            delay(650)
+            UI.npSettled = true
+        }
         LaunchedEffect(UI.nowPlayingOpen, landscape) {
             if (!UI.nowPlayingOpen || landscape) npClosing = false
         }

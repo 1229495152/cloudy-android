@@ -59,7 +59,10 @@ object UI {
     var tab by mutableStateOf(RootTab.HOME)
     /** 设置二级页（从「我的」右上角齿轮进入）。 */
     var settingsOpen by mutableStateOf(false)
+    /** 竖屏播放页。 */
     var nowPlayingOpen by mutableStateOf(false)
+    /** 竖屏播放页展开动画已结束、完全盖住底层页面（此时可跳过底层页面绘制省 GPU）。 */
+    var npSettled by mutableStateOf(false)
     var donateOpen by mutableStateOf(false)
     var dark by mutableStateOf(true)
     /** 申请屏幕最高刷新率（国产 ROM 默认可能锁 60Hz）。 */
