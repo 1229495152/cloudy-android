@@ -55,6 +55,7 @@ object NetEase {
     private fun get(path: String, withCookie: Boolean = true): JSONObject {
         val url = java.net.URL(BASE + path)
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            AndroidTls12.enable(this)
             connectTimeout = 12000
             readTimeout = 15000
             setRequestProperty("Referer", "https://music.163.com/")
@@ -73,6 +74,7 @@ object NetEase {
     private fun post(path: String, form: Map<String, String>): JSONObject {
         val url = java.net.URL(BASE + path)
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            AndroidTls12.enable(this)
             connectTimeout = 12000
             readTimeout = 15000
             requestMethod = "POST"
@@ -420,6 +422,7 @@ object NetEase {
         val params = aesEcbHex(plain)
         val url = java.net.URL(EAPI_BASE + path.replace("/api/", "/eapi/"))
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            AndroidTls12.enable(this)
             connectTimeout = 12000
             readTimeout = 15000
             requestMethod = "POST"
@@ -660,5 +663,39 @@ object NetEase {
             isLiked = false,
             timeStr = "刚刚",
         )
+    }
+}
+
+/** Android 4.x（API < 21）默认不一定启用 TLS 1.2：给 HttpsURLConnection 套一层会开启 TLS 1.2 的 socket 工厂。 */
+internal object AndroidTls12 {
+    private val factory: javax.net.ssl.SSLSocketFactory? by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 21) null else runCatching {
+            val base = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, null, null) }.socketFactory
+            object : javax.net.ssl.SSLSocketFactory() {
+                private fun tune(s: java.net.Socket): java.net.Socket {
+                    if (s is javax.net.ssl.SSLSocket) {
+                        runCatching {
+                            val enabled = s.enabledProtocols.toMutableSet()
+                            enabled.add("TLSv1.2"); enabled.add("TLSv1.1")
+                            s.enabledProtocols = enabled.toTypedArray()
+                        }
+                    }
+                    return s
+                }
+                override fun getDefaultCipherSuites(): Array<String> = base.defaultCipherSuites
+                override fun getSupportedCipherSuites(): Array<String> = base.supportedCipherSuites
+                override fun createSocket(): java.net.Socket = tune(base.createSocket())
+                override fun createSocket(s: java.net.Socket, host: String, port: Int, autoClose: Boolean): java.net.Socket = tune(base.createSocket(s, host, port, autoClose))
+                override fun createSocket(host: String, port: Int): java.net.Socket = tune(base.createSocket(host, port))
+                override fun createSocket(host: String, port: Int, localHost: java.net.InetAddress, localPort: Int): java.net.Socket = tune(base.createSocket(host, port, localHost, localPort))
+                override fun createSocket(host: java.net.InetAddress, port: Int): java.net.Socket = tune(base.createSocket(host, port))
+                override fun createSocket(address: java.net.InetAddress, port: Int, localAddress: java.net.InetAddress, localPort: Int): java.net.Socket = tune(base.createSocket(address, port, localAddress, localPort))
+            }
+        }.getOrNull()
+    }
+    fun enable(c: java.net.HttpURLConnection) {
+        if (android.os.Build.VERSION.SDK_INT < 21 && c is javax.net.ssl.HttpsURLConnection) {
+            factory?.let { runCatching { c.sslSocketFactory = it } }
+        }
     }
 }

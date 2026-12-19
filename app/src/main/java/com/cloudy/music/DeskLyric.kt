@@ -93,7 +93,9 @@ class DeskLyricService : Service() {
         val v = DeskLyricView(this)
         view = v
         val lp = WindowManager.LayoutParams().apply {
-            type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
             format = android.graphics.PixelFormat.TRANSLUCENT
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -110,6 +112,7 @@ class DeskLyricService : Service() {
     }
 
     private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(android.app.NotificationManager::class.java)
         val ch = android.app.NotificationChannel(
             CHANNEL_ID, "桌面歌词", android.app.NotificationManager.IMPORTANCE_LOW,

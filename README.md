@@ -11,6 +11,29 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
 
+## 老安卓兼容版本（Android 4.4–11）
+
+同一份代码拆成两个额外的安装包，使用新的应用 ID + 新的签名（`cloudy-legacy.jks`），可与主版本同时安装：
+
+| 版本 | Android 范围 | 包名 | minSdk | 说明 |
+|---|---|---|---|---|
+| 主版本 `app` | Android 12+ | `com.cloudy.music` | 31 | Compose 完整版（现有构建） |
+| 兼容版 `compat` | Android 6.0–11 | `com.cloudy.music.compat` | 23 | 共用 `app/src/main` 源码与资源，`NotificationChannel` / `TYPE_APPLICATION_OVERLAY` 等按 API 23 降级，保留完整功能 |
+| 经典版 `classic` | Android 4.4–5.x | `com.cloudy.music.classic` | 19 | 纯原生 View（无 Compose / 无着色器），保留每日推荐、搜索、播放控制、逐行歌词、Cookie 登录；去掉动态背景、液态玻璃、私人FM、评论、桌面歌词 |
+
+构建命令：
+
+```bash
+gradle :compat:assembleRelease    # compat/build/outputs/apk/release/compat-release.apk
+gradle :classic:assembleRelease   # classic/build/outputs/apk/release/classic-release.apk
+gradle :app:assembleRelease       # 主版本
+```
+
+- 兼容版复用 `app` 的源码：`compat/build.gradle.kts` 里把 `app/src/main/java` 同时加入 `java` 与 `kotlin` 源集，并使用 `compat/src/main/AndroidManifest.xml`（应用名「Cloudy 兼容版」、minSdk 23、applicationId 不同）。
+- 兼容版/经典版都使用 `cloudy-legacy.jks`（storePass/keyPass `cloudy123`，alias `cloudy-legacy`），这是测试签名，正式分发时请替换。
+- 兼容性处理：`NotificationChannel` 创建加 `SDK_INT >= O` 保护；桌面歌词悬浮窗在 API < 26 使用 `TYPE_PHONE`；`NetEase.kt` 增加 `AndroidTls12`（API < 21 时给 HttpsURLConnection 启用 TLS 1.2）。
+- 说明：经典版在 Android 4.4 使用 `MediaPlayer`（API < 21 时优先使用返回的 http 音频地址，API 请求走 `AndroidTls12`）；仅在三星 SM-W7024（Android 14）上验证过安装/首页/播放，旧系统真机未测。Android 5.x 用户既可用经典版，也可在部分机型用兼容版（minSdk 23 不支持 Android 5）。
+
 ## v2.1.8 新增（跨 ROM 兼容性增强）
 
 - **播放前台服务**：新增 `PlaybackService`（`foregroundServiceType="mediaPlayback"`），播放时显示常驻通知（上一首 / 播放暂停 / 下一首），暂停/切歌/结束同步更新；回到桌面或锁屏后进程不再被系统当后台服务回收
