@@ -88,9 +88,9 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
             // 歌名 / 歌手
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Label(t.name, 26, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.5).sp)
+                    Label(t.name, 24, FontWeight.Bold, Color.White, letterSpacing = (-0.4).sp)
                     Spacer(Modifier.height(2.dp))
-                    Label(t.artists, 14, FontWeight.Medium, color = Color.White.copy(alpha = 0.62f))
+                    Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
                 }
                 Icon(Icons.Rounded.FavoriteBorder, "喜欢", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
             }
@@ -153,9 +153,9 @@ private fun NowPlayingLandscape(t: Track, tint: Color, onClose: () -> Unit) {
                 CoverImageFade(t.cover, coverSize, Corners.pane)
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxWidth()) {
-                    Label(t.name, 21, FontWeight.ExtraBold, Color.White)
+                    Label(t.name, 20, FontWeight.Bold, Color.White, letterSpacing = (-0.3).sp)
                     Spacer(Modifier.height(2.dp))
-                    Label(t.artists, 13, color = Color.White.copy(alpha = 0.62f))
+                    Label(t.artists, 12, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
                 }
                 Spacer(Modifier.weight(1f))
                 ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
@@ -223,7 +223,7 @@ internal fun LyricsView(lineIdx: Int, listState: androidx.compose.foundation.laz
 @Composable
 private fun SweepLyricLine(text: String, active: Boolean, progress: Float, big: Int) {
     if (!active) {
-        Label(text, (big * 0.72f).toInt(), FontWeight.Medium, Color.White.copy(alpha = 0.42f), letterSpacing = (-0.1).sp)
+        Label(text, (big * 0.72f).toInt(), FontWeight.Normal, Color.White.copy(alpha = 0.40f), letterSpacing = 0.sp)
         return
     }
     val chars = text.length
@@ -239,13 +239,13 @@ private fun SweepLyricLine(text: String, active: Boolean, progress: Float, big: 
             fontSize = big.sp,
             lineHeight = (big * 1.45f).sp,
             fontFamily = CloudySans,
-            letterSpacing = (-0.2).sp,
+            letterSpacing = 0.sp,
         ),
     )
 }
 
 @Composable
-private fun ProgressBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+internal fun ProgressBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Column {
         Box(

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import com.cloudy.music.Corners
 import com.cloudy.music.R
 
@@ -86,7 +87,7 @@ fun DonateScreen(onClose: () -> Unit) {
                         modifier = Modifier.size(30.dp).clickable { onClose() },
                     )
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        Label("打赏作者", 22, FontWeight.ExtraBold, Color.White)
+                        Label("打赏作者", 22, FontWeight.Bold, Color.White, letterSpacing = (-0.4).sp)
                         Label("如果 Cloudy 安卓版让你听得开心，请白菜不是Cabbage 喝杯咖啡", 12, color = Color.White.copy(alpha = 0.6f))
                     }
                 }

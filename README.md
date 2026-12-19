@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.4.1
+**作者：白菜不是Cabbage** · v1.4.2
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -11,10 +11,17 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
 
+## v1.4.2 新增
+
+- 字体收细：去掉 ExtraBold（800），只保留 Noto Sans SC 的 Regular / Medium / Bold 三档，SemiBold 映射到 Medium；标题最大 700，列表/按钮回到 500，整体不再“吼”
+- 车载页重排：歌名 + 歌手改成一行（歌名 24sp Bold -0.4 字距，歌手 13sp Medium 缩小跟在后面）；下面依次是进度条（可点进度、显示已播/总时长）和「上一首 / 播放暂停 / 下一首」；歌词 27sp，非当前行改 Regular
+- 车载歌单面板：收起后在主区域向右滑可拉出、向左滑可收起，左侧把手也可点；歌单标题 19sp Bold、歌单名 14sp Medium、二级歌名 14sp，当前播放曲目用强调色 Bold
+- 首页台历标题改回 24sp Bold -0.4，我的/设置页标题 30sp Bold -0.5，播放页标题 24sp Bold -0.4
+
 ## v1.4.1 新增
 
-- **字体对齐电脑版 Cloudy**：打包 Noto Sans SC 四个字重（Regular / Medium / Bold / ExtraBold），全局替换默认字体（`Fonts.kt` + `LocalTextStyle`），中文、英文、数字都走这套字形
-- 排版加强层级：车载页歌名 26sp ExtraBold（-0.8 字距、两行、与封面同宽）、歌手 14sp Medium、歌词 30sp；歌单标题 21sp ExtraBold、歌单名 15sp SemiBold；首页/我的/设置页标题收紧字距，播放页标题同步收紧
+- **字体对齐电脑版 Cloudy**：打包 Noto Sans SC（Regular / Medium / Bold），全局替换默认字体（`Fonts.kt` + `LocalTextStyle`），中文、英文、数字都走这套字形
+- 排版层级：页面标题、列表、歌词、车载页统一到 Cloudy 的 400/500/700 三档字重
 - 搜索框、登录 Cookie 输入框也切到同一字体
 
 ## v1.4.0 新增

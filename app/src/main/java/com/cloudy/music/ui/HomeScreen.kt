@@ -194,7 +194,7 @@ private fun DeckCard(
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Label(page.title, 28, FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+                Label(page.title, 24, FontWeight.Bold, letterSpacing = (-0.4).sp)
                 Label(page.subtitle, 12, FontWeight.Medium, color = p.muted)
             }
             Label("第 ${(tracks.size)} 首", 11, color = p.faint)

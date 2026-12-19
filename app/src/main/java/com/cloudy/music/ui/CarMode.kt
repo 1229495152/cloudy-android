@@ -10,12 +10,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,9 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,9 +64,10 @@ private val builtInLists = listOf(
 /**
  * 横屏自动进入的沉浸式播放页（车载模式）：
  *   左：歌单列表（可折叠；点进歌单是二级曲目列表，点歌即播并收起）
- *   中：正在播放的大封面 + 歌名
+ *   中：大封面 + 「歌名 小字歌手」一行 + 进度条 + 上一首/播放/下一首
  *   右：逐字歌词
- * 没有任何导航栏、进度条、按钮。旋转回竖屏即回到普通手机界面。
+ * 没有导航栏和迷你播放条。歌单收起后，在主区域横向右滑可重新拉出、左滑可收起。
+ * 旋转回竖屏即回到普通手机界面。
  */
 @Composable
 fun CarModeScreen() {
@@ -73,6 +82,7 @@ fun CarModeScreen() {
     }
 
     var panelOpen by remember { mutableStateOf(true) }
+    var swipeAcc by remember { mutableStateOf(0f) }
     var level by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<CarList?>(null) }
     var songs by remember { mutableStateOf<Map<Long, List<Track>>>(emptyMap()) }
@@ -146,15 +156,29 @@ fun CarModeScreen() {
                 )
             }
 
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+            BoxWithConstraints(
+                Modifier.weight(1f).fillMaxHeight()
+                    .pointerInput(panelOpen) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipeAcc = 0f },
+                            onDragEnd = {
+                                if (!panelOpen && swipeAcc > swipeThreshold) panelOpen = true
+                                else if (panelOpen && swipeAcc < -swipeThreshold) panelOpen = false
+                                swipeAcc = 0f
+                            },
+                            onDragCancel = { swipeAcc = 0f },
+                        ) { _, dragAmount -> swipeAcc += dragAmount }
+                    }
+            ) {
                 val lyricWidth = (maxWidth * 0.38f).coerceIn(220.dp, 460.dp)
                 val centerWidth = (maxWidth - lyricWidth - 32.dp).coerceAtLeast(150.dp)
-                val coverSize: Dp = minOf(maxHeight - 150.dp, centerWidth - 24.dp, 500.dp).coerceAtLeast(120.dp)
+                val coverSize: Dp = minOf(maxHeight - 190.dp, centerWidth - 24.dp, 500.dp).coerceAtLeast(110.dp)
                 Row(
-                    Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp, start = 12.dp, end = 20.dp),
+                    Modifier.fillMaxSize().padding(top = 14.dp, bottom = 12.dp, start = 12.dp, end = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 中间：封面 + 歌名 / 歌手
+                    // 中间：封面 → 「歌名 歌手」一行 → 进度条 → 上一首 / 播放 / 下一首
                     Column(
                         Modifier.weight(1f).fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -162,31 +186,60 @@ fun CarModeScreen() {
                     ) {
                         if (track != null) {
                             CoverImageFade(track.cover, coverSize, Corners.pane)
-                            Spacer(Modifier.height(18.dp))
-                            Text(
-                                text = track.name,
-                                color = Color.White,
-                                fontSize = 26.sp,
-                                lineHeight = 31.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.8).sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.width(coverSize + 36.dp).padding(horizontal = 6.dp),
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = track.artists,
-                                color = Color.White.copy(alpha = 0.64f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = (-0.1).sp,
-                                textAlign = TextAlign.Center,
+                            Spacer(Modifier.height(14.dp))
+                            BasicText(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(
+                                        color = Color.White, fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
+                                        fontFamily = CloudySans,
+                                    )) { append(track.name) }
+                                    append("   ")
+                                    withStyle(SpanStyle(
+                                        color = Color.White.copy(alpha = 0.56f), fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+                                        fontFamily = CloudySans,
+                                    )) { append(track.artists) }
+                                },
+                                style = TextStyle(fontFamily = CloudySans, lineHeight = 29.sp, textAlign = TextAlign.Center),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.width(coverSize + 36.dp).padding(horizontal = 6.dp),
+                                modifier = Modifier.width(coverSize + 64.dp).padding(horizontal = 4.dp),
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Box(Modifier.width(coverSize + 44.dp)) {
+                                ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.SkipPrevious, "上一首",
+                                    tint = Color.White.copy(alpha = 0.82f),
+                                    modifier = Modifier.size(30.dp).clip(CircleShape)
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.prev() },
+                                )
+                                Box(
+                                    Modifier.size(52.dp).clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.toggle() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        "播放/暂停", tint = Color.White,
+                                        modifier = Modifier.size(29.dp),
+                                    )
+                                }
+                                Icon(
+                                    Icons.Rounded.SkipNext, "下一首",
+                                    tint = Color.White.copy(alpha = 0.82f),
+                                    modifier = Modifier.size(30.dp).clip(CircleShape)
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.next() },
+                                )
+                            }
                         } else {
                             Box(
                                 Modifier.size(coverSize).clip(RoundedCornerShape(Corners.pane.dp))
@@ -199,11 +252,12 @@ fun CarModeScreen() {
                                     modifier = Modifier.size(coverSize * 0.28f),
                                 )
                             }
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(16.dp))
                             Text(
                                 "从左侧选一首歌开始播放",
-                                color = Color.White.copy(alpha = 0.55f),
+                                color = Color.White.copy(alpha = 0.52f),
                                 fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -216,7 +270,7 @@ fun CarModeScreen() {
                         if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0))
                     }
                     Box(Modifier.width(lyricWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        LyricsView(lineIdx, listState, Modifier.fillMaxSize(), big = 30)
+                        LyricsView(lineIdx, listState, Modifier.fillMaxSize(), big = 27)
                     }
                 }
             }
@@ -276,8 +330,8 @@ private fun CarPlaylistPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (Account.profile != null) "我的歌单" else "推荐歌单",
-                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.4).sp,
+                            color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
@@ -310,15 +364,15 @@ private fun CarPlaylistPanel(
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        pl.name, color = Color.White, fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp,
+                                        pl.name, color = Color.White, fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         if (pl.count > 0) "${pl.count} 首" else "点击查看",
-                                        color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
+                                        color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp,
+                                        fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp,
                                     )
                                 }
                                 Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp))
@@ -346,14 +400,14 @@ private fun CarPlaylistPanel(
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                selected?.name ?: "歌单", color = Color.White, fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
+                                selected?.name ?: "歌单", color = Color.White, fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 if (loading) "加载中…" else "${songs.size} 首",
-                                color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp, fontWeight = FontWeight.Normal,
                             )
                         }
                         Icon(

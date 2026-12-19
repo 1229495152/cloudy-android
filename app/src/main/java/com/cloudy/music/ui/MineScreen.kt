@@ -1,4 +1,4 @@
-﻿package com.cloudy.music.ui
+package com.cloudy.music.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +38,7 @@ fun MineScreen() {
     val profile = Account.profile
 
     Column(Modifier.fillMaxSize().padding(top = 42.dp, bottom = 84.dp, start = 16.dp, end = 16.dp)) {
-        Label("我的", 30, FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+        Label("我的", 30, FontWeight.Bold, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(12.dp))
 
         if (profile == null) {
@@ -185,7 +185,7 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
             Label("${tracks.size} 首", 11, color = p.faint)
         }
         Spacer(Modifier.height(6.dp))
-        Label(ref.name, 24, FontWeight.ExtraBold, maxLines = 1)
+        Label(ref.name, 24, FontWeight.Bold, maxLines = 1, letterSpacing = (-0.4).sp)
         Spacer(Modifier.height(8.dp))
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
