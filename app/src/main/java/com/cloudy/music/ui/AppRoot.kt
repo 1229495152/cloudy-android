@@ -79,6 +79,12 @@ import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
 import com.cloudy.music.RootTab
 import com.cloudy.music.UI
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 
 @Composable
 fun CloudyApp() {
@@ -123,10 +129,14 @@ fun CloudyApp() {
                         // 横屏：超级沉浸车载模式（歌单侧栏 + 封面 + 歌词，没有其他元素）
                         CarModeScreen()
                     } else {
+                        val hazeState = rememberHazeState()
+                        val blurStyle = remember { HazeBlurStyle { blurRadius(18.dp) } }
                         Box(Modifier.fillMaxSize()) {
-                            PageHost(Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                                PageHost(Modifier.fillMaxSize())
+                            }
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                if (!UI.nowPlayingOpen) MiniPlayerBar()
+                                if (!UI.nowPlayingOpen) MiniPlayerBar(hazeState, blurStyle)
                                 BottomNav()
                             }
                         }
@@ -253,7 +263,7 @@ private fun NavItem(spec: NavSpec, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MiniPlayerBar(modifier: Modifier = Modifier) {
+private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val t = Player.current
     androidx.compose.animation.AnimatedVisibility(
@@ -289,6 +299,7 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .graphicsLayer { scaleX = press; scaleY = press }
                 .clip(shape)
+                .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
                 .background(glassFill)
                 .border(1.dp, glassEdge, shape)
                 .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.cloudy.music"
         minSdk = 31
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.6.0"
+        versionCode = 12
+        versionName = "1.7.0"
     }
 
     buildFeatures {
@@ -45,6 +45,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("dev.chrisbanes.haze:haze:2.3.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.3.0")
     implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

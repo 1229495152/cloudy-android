@@ -35,7 +35,11 @@ data class HotComment(
     val avatar: String,
     val content: String,
     val liked: Int,
+    val isLiked: Boolean = false,
+    val timeStr: String = "",
 )
+
+data class CommentPage(val hot: List<HotComment>, val latest: List<HotComment>, val total: Int)
 
 /** 登录二维码的轮询结果。 */
 data class QrPoll(val code: Int, val message: String = "", val nickname: String = "", val avatar: String = "", val cookie: String = "")
@@ -56,6 +60,31 @@ object NetEase {
             if (withCookie && cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
         }
         try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            return JSONObject(text)
+        } finally { conn.disconnect() }
+    }
+
+    private fun post(path: String, form: Map<String, String>): JSONObject {
+        val url = java.net.URL(BASE + path)
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 15000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+        }
+        try {
+            val body = form.entries.joinToString("&") {
+                java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
+            }
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
@@ -359,7 +388,9 @@ object NetEase {
     fun vipInfo(uid: Long): List<MemberPlan> {
         val j = runCatching { get("/api/music-vip-membership/front/vip/info?userId=$uid") }.getOrNull() ?: return emptyList()
         val d = j.optJSONObject("data") ?: return emptyList()
-        val now = d.optLong("now")
+        // 接口的 data.now 缺失/单位不一致时直接按本机当前时间判断，避免把已过期的 SVIP 当成有效
+        val serverNow = d.optLong("now").let { if (it in 1..9_999_999_999L) it * 1000 else it }
+        val now = maxOf(System.currentTimeMillis(), serverNow)
         val out = ArrayList<MemberPlan>()
         val lvl = d.optInt("redVipLevel")
         for ((name, key) in listOf("黑胶SVIP" to "redplus", "黑胶VIP" to "associator", "音乐包" to "musicPackage")) {
@@ -431,26 +462,70 @@ object NetEase {
         }
     }
 
+    private fun parseComment(c: JSONObject): HotComment {
+        val u = c.optJSONObject("user")
+        return HotComment(
+            id = c.optLong("commentId"),
+            user = u?.optString("nickname") ?: "",
+            avatar = u?.optString("avatarUrl") ?: "",
+            content = c.optString("content"),
+            liked = c.optInt("likedCount"),
+            isLiked = c.optBoolean("liked"),
+            timeStr = c.optString("timeStr"),
+        )
+    }
+
     /** 网易云热评（R_SO_4_歌曲 id）。 */
-    fun hotComments(songId: Long, limit: Int = 8): List<HotComment> {
+    fun hotComments(songId: Long, limit: Int = 8): List<HotComment> =
+        commentPage(songId, 20).hot.take(limit)
+
+    /** 全部评论：hotComments + 最新 comments。 */
+    fun commentPage(songId: Long, limit: Int = 50): CommentPage {
         val j = runCatching {
-            get("/api/v1/resource/comments/R_SO_4_$songId?limit=20&offset=0")
-        }.getOrNull() ?: return emptyList()
-        val arr = j.optJSONArray("hotComments") ?: j.optJSONArray("topComments") ?: return emptyList()
-        val out = ArrayList<HotComment>()
-        for (i in 0 until minOf(arr.length(), limit)) {
-            val c = arr.optJSONObject(i) ?: continue
-            val u = c.optJSONObject("user")
-            out.add(
-                HotComment(
-                    id = c.optLong("commentId"),
-                    user = u?.optString("nickname") ?: "",
-                    avatar = u?.optString("avatarUrl") ?: "",
-                    content = c.optString("content"),
-                    liked = c.optInt("likedCount"),
-                )
-            )
+            get("/api/v1/resource/comments/R_SO_4_$songId?limit=$limit&offset=0")
+        }.getOrNull() ?: return CommentPage(emptyList(), emptyList(), 0)
+        fun parse(arr: JSONArray?): List<HotComment> {
+            if (arr == null) return emptyList()
+            val out = ArrayList<HotComment>(arr.length())
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out.add(parseComment(it)) }
+            return out
         }
-        return out
+        return CommentPage(
+            hot = parse(j.optJSONArray("hotComments") ?: j.optJSONArray("topComments")),
+            latest = parse(j.optJSONArray("comments")),
+            total = j.optInt("total"),
+        )
+    }
+
+    /** 点赞 / 取消点赞当前登录账号对某条评论的操作。 */
+    fun likeComment(songId: Long, commentId: Long, like: Boolean): Boolean {
+        val j = post(
+            if (like) "/api/v1/comment/like" else "/api/v1/comment/unlike",
+            mapOf("threadId" to "R_SO_4_$songId", "commentId" to commentId.toString()),
+        )
+        return j.optInt("code") == 200
+    }
+
+    /** 以当前登录账号发评论；失败抛出带服务端 msg 的异常。 */
+    fun addComment(songId: Long, content: String): HotComment {
+        val j = post(
+            "/api/resource/comments/add",
+            mapOf("threadId" to "R_SO_4_$songId", "content" to content),
+        )
+        if (j.optInt("code") != 200) {
+            val msg = j.optString("message").ifBlank { j.optString("msg") }.ifBlank { "评论发送失败" }
+            throw RuntimeException(msg)
+        }
+        j.optJSONObject("comment")?.let { return parseComment(it) }
+        val p = Account.profile
+        return HotComment(
+            id = 0L,
+            user = p?.nickname ?: "我",
+            avatar = p?.avatar ?: "",
+            content = content,
+            liked = 0,
+            isLiked = false,
+            timeStr = "刚刚",
+        )
     }
 }

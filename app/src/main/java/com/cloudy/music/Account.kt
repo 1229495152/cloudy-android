@@ -17,6 +17,8 @@ object Prefs {
     fun getString(key: String, def: String = ""): String = sp?.getString(key, def) ?: def
     fun putString(key: String, value: String) { sp?.edit()?.putString(key, value)?.apply() }
     fun remove(key: String) { sp?.edit()?.remove(key)?.apply() }
+    fun getBool(key: String, def: Boolean = false): Boolean = sp?.getBoolean(key, def) ?: def
+    fun putBool(key: String, value: Boolean) { sp?.edit()?.putBoolean(key, value)?.apply() }
 
     fun getStringList(key: String): List<String> =
         getString(key).split("\u0001").filter { it.isNotBlank() }

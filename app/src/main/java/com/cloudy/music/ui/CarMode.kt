@@ -181,100 +181,36 @@ fun CarModeScreen() {
             }
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val lyricWidth = (maxWidth * 0.37f).coerceIn(210.dp, 430.dp)
-                val centerWidth = (maxWidth - lyricWidth - 30.dp).coerceAtLeast(150.dp)
-                val coverSize: Dp = minOf(maxHeight - 190.dp, centerWidth - 22.dp, 500.dp).coerceAtLeast(110.dp)
+                val coverSize: Dp = minOf(
+                    maxHeight - 190.dp,
+                    300.dp,
+                    (maxWidth - 180.dp).coerceAtLeast(110.dp),
+                ).coerceAtLeast(100.dp)
+                val centerBlockW = coverSize + 60.dp
                 Row(
-                    Modifier.fillMaxSize().padding(top = 14.dp, bottom = 12.dp, start = 14.dp, end = 20.dp),
+                    Modifier.fillMaxSize().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 中间：封面 → 「歌名 歌手」一行 → 进度条 → 上一首 / 播放 / 下一首
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        if (track != null) {
-                            CoverImageFade(track.cover, coverSize, Corners.pane)
-                            Spacer(Modifier.height(14.dp))
-                            BasicText(
-                                text = buildAnnotatedString {
-                                    withStyle(SpanStyle(
-                                        color = Color.White, fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
-                                        fontFamily = CloudySans,
-                                    )) { append(track.name) }
-                                    append("   ")
-                                    withStyle(SpanStyle(
-                                        color = Color.White.copy(alpha = 0.56f), fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
-                                        fontFamily = CloudySans,
-                                    )) { append(track.artists) }
-                                },
-                                style = TextStyle(fontFamily = CloudySans, lineHeight = 29.sp, textAlign = TextAlign.Center),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.width((coverSize + 96.dp).coerceAtMost(centerWidth)).padding(horizontal = 4.dp),
+                    if (detailOpen) {
+                        // 展开（三栏）：[歌单条 + 歌单详情] | 歌词 | [封面 + 歌名/进度/控制]
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            CenteredLyrics(
+                                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                activeSize = 26, nearSize = 17, farSize = 13,
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Box(Modifier.width(coverSize + 44.dp)) {
-                                ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.SkipPrevious, "上一首",
-                                    tint = Color.White.copy(alpha = 0.82f),
-                                    modifier = Modifier.size(30.dp).clip(CircleShape)
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.prev() },
-                                )
-                                Box(
-                                    Modifier.size(52.dp).clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.12f))
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.toggle() },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        "播放/暂停", tint = Color.White,
-                                        modifier = Modifier.size(29.dp),
-                                    )
-                                }
-                                Icon(
-                                    Icons.Rounded.SkipNext, "下一首",
-                                    tint = Color.White.copy(alpha = 0.82f),
-                                    modifier = Modifier.size(30.dp).clip(CircleShape)
-                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.next() },
-                                )
-                            }
-                        } else {
-                            Box(
-                                Modifier.size(coverSize).clip(RoundedCornerShape(Corners.pane.dp))
-                                    .background(Color.White.copy(alpha = 0.06f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MusicNote, null,
-                                    tint = Color.White.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(coverSize * 0.28f),
-                                )
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "从左边选一个歌单，点一首歌开始播放",
-                                color = Color.White.copy(alpha = 0.52f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center,
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
+                    } else {
+                        // 收起（两栏）：[歌单条 + 封面/歌名] 共占左侧，歌词占右侧并居中
+                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            CenteredLyrics(
+                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                activeSize = 26, nearSize = 17, farSize = 13,
                             )
                         }
                     }
-
-                    // 右边：居中歌词
-                    CenteredLyrics(Modifier.width(lyricWidth).fillMaxHeight(), activeSize = 26, nearSize = 17, farSize = 13)
                 }
             }
         }
@@ -290,6 +226,94 @@ fun CarModeScreen() {
             ) {
                 Text(tip, color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
+        }
+    }
+}
+
+/* ------------------------------------------------------- 封面 / 歌名 / 进度 / 控制 */
+
+@Composable
+private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Modifier) {
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (track != null) {
+            CoverImageFade(track.cover, coverSize, Corners.pane)
+            Spacer(Modifier.height(12.dp))
+            BasicText(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(
+                        color = Color.White, fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
+                        fontFamily = CloudySans,
+                    )) { append(track.name) }
+                    append("   ")
+                    withStyle(SpanStyle(
+                        color = Color.White.copy(alpha = 0.56f), fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+                        fontFamily = CloudySans,
+                    )) { append(track.artists) }
+                },
+                style = TextStyle(fontFamily = CloudySans, lineHeight = 29.sp, textAlign = TextAlign.Center),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            LiveProgressBar(Modifier.width(coverSize + 36.dp))
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.SkipPrevious, "上一首",
+                    tint = Color.White.copy(alpha = 0.82f),
+                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.prev() },
+                )
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.toggle() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        "播放/暂停", tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Icon(
+                    Icons.Rounded.SkipNext, "下一首",
+                    tint = Color.White.copy(alpha = 0.82f),
+                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.next() },
+                )
+            }
+        } else {
+            Box(
+                Modifier.size(coverSize).clip(RoundedCornerShape(Corners.pane.dp))
+                    .background(Color.White.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.MusicNote, null,
+                    tint = Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(coverSize * 0.28f),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "从左边选一个歌单，点一首歌开始播放",
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            )
         }
     }
 }

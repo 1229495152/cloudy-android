@@ -63,48 +63,39 @@ fun CenteredLyrics(
     val idx = lyric.indexAt(Player.positionMs).coerceIn(0, lines.lastIndex)
 
     Box(modifier, contentAlignment = Alignment.Center) {
-        AnimatedContent(
-            targetState = idx,
-            transitionSpec = {
-                (fadeIn(tween(MotionTokens.FADE, easing = MotionTokens.ease)) +
-                    slideInVertically(tween(MotionTokens.SWAP, easing = MotionTokens.ease)) { it / 10 }) togetherWith
-                    (fadeOut(tween(MotionTokens.LEAVE)) +
-                        slideOutVertically(tween(MotionTokens.LEAVE)) { -it / 12 })
-            },
-            label = "centeredLyric",
-        ) { cur ->
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val from = if (showFar) -2 else -1
-                val to = if (showFar) 2 else 1
-                for (offset in from..to) {
-                    val i = cur + offset
-                    if (i !in lines.indices) continue
-                    val line = lines[i]
-                    if (offset == 0) {
-                        val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
-                        val progress = ((Player.positionMs - line.timeMs).toFloat() /
-                            (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                        SweepLine(line.text, progress, activeSize, activeAlpha)
-                        Spacer(Modifier.height(10.dp))
-                    } else {
-                        val far = kotlin.math.abs(offset) == 2
-                        Text(
-                            text = line.text,
-                            color = Color.White.copy(alpha = (if (far) 0.13f else 0.30f) * activeAlpha),
-                            fontSize = (if (far) farSize else nearSize).sp,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        )
-                        Spacer(Modifier.height(if (far) 5.dp else 7.dp))
-                    }
+        // 直接按当前时间对应的行绘制（不做整块 AnimatedContent 延迟过渡），
+        // 这样换行只取决于 60ms 的播放进度采样，不会出现歌词慢半拍/卡顿。
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val from = if (showFar) -2 else -1
+            val to = if (showFar) 2 else 1
+            for (offset in from..to) {
+                val i = idx + offset
+                if (i !in lines.indices) continue
+                val line = lines[i]
+                if (offset == 0) {
+                    val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
+                    val progress = ((Player.positionMs - line.timeMs).toFloat() /
+                        (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    SweepLine(line.text, progress, activeSize, activeAlpha)
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    val far = kotlin.math.abs(offset) == 2
+                    Text(
+                        text = line.text,
+                        color = Color.White.copy(alpha = (if (far) 0.13f else 0.30f) * activeAlpha),
+                        fontSize = (if (far) farSize else nearSize).sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    )
+                    Spacer(Modifier.height(if (far) 5.dp else 7.dp))
                 }
             }
         }

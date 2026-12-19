@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.6.0
+**作者：白菜不是Cabbage** · v1.7.0
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,16 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.7.0 新增
+
+- **竖屏播放页自适应**：封面 `min(宽-72dp, 高*0.26, 300dp)`、歌词区 `高*0.27`（最低 190dp），中部内容整体可上下滚动，长屏/异形屏都能给歌词足够空间；最下面放热评预览
+- **全部评论二级页**：点「网易云热评 / 查看全部 / 任意热评」进入 `CommentsScreen`，最热 + 最新评论可上下滑动；登录账号可点赞/取消点赞（乐观更新，失败回滚）、底部输入框发评论（`/api/resource/comments/add`，140 字上限，登录后才可发送）
+- 设置新增「网易云热评」开关（持久化 `show_comments`），关闭后竖屏播放页不再请求/显示热评
+- **歌词同步修复**：`Player.startTick` 进度采样从 200ms 改为 60ms；`CenteredLyrics` 去掉 `AnimatedContent` 的进出场延迟，直接按当前时间对应的歌词行绘制；进度条抽成 `LiveProgressBar`，避免整个播放页跟着每帧重组；横屏/竖屏共用同一套同步歌词舞台
+- **迷你播放条真毛玻璃**：引入 Haze 2.3.0（`haze` + `haze-blur`），`PageHost` 作为 `hazeSource`，迷你条用 `hazeBlur(HazeInput.Sources(state), HazeBlurStyle { blurRadius(18.dp) })` 做背景模糊，再叠半透明渐变与描边，滑动时文字不再和底下歌曲列表重叠发花
+- **我的页账号卡片**：昵称/UID 单独一行；下方会员徽章 + Lv + 到期日期 + 「退出登录」排在同一行，到期日期 `weight(1f)` 自动截断，徽章不再溢出；`vipInfo` 用本机时间校验到期，过期的 SVIP 不再错误显示
+- **横屏布局改成共享三栏**：歌单收起时两栏——[歌单封面条 + 封面/歌名/进度/控制] 共占左区，歌词占右区并水平垂直居中；展开时三栏——[歌单条 + 歌单详情] | 歌词 | [封面/歌名/进度/控制]，封面贴近歌单条不再悬在中间
 
 ## v1.6.0 新增
 

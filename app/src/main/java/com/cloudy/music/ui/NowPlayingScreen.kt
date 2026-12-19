@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -77,19 +79,29 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
     val open = progress.value
 
     var comments by remember(t.id) { mutableStateOf<List<HotComment>>(emptyList()) }
-    LaunchedEffect(t.id) {
+    var commentsLoaded by remember(t.id) { mutableStateOf(false) }
+    LaunchedEffect(t.id, UI.showHotComments) {
+        if (!UI.showHotComments) {
+            comments = emptyList()
+            commentsLoaded = true
+            return@LaunchedEffect
+        }
+        commentsLoaded = false
         comments = withContext(Dispatchers.IO) {
             runCatching { NetEase.hotComments(t.id, 8) }.getOrDefault(emptyList())
         }
+        commentsLoaded = true
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val coverSize: Dp = minOf(maxWidth - 64.dp, maxHeight * 0.25f, 300.dp)
-        val lyricsH: Dp = (maxHeight * 0.21f).coerceAtLeast(120.dp)
-        val commentsH: Dp = (maxHeight * 0.12f).coerceIn(84.dp, 122.dp)
+        // 按屏幕高度自适应：屏幕越高，歌词区域越高；整块中部内容可上下滑动，
+        // 保证不同品牌/比例的手机（包括这块 20:9 的长屏）歌词都不会被压短。
+        val coverSize: Dp = minOf(maxWidth - 72.dp, maxHeight * 0.26f, 300.dp)
+        val lyricsH: Dp = (maxHeight * 0.27f).coerceAtLeast(190.dp)
         val playSize: Dp = if (maxHeight < 700.dp) 56.dp else 66.dp
+        val scroll = rememberScrollState()
 
-        Column(Modifier.fillMaxSize().padding(top = 28.dp, bottom = 16.dp, start = 22.dp, end = 22.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 14.dp, start = 22.dp, end = 22.dp)) {
             // 顶栏：只留收起，歌名和歌手都放到封面下面居中
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
@@ -98,62 +110,67 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
                 Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
             }
 
-            Spacer(Modifier.height(2.dp))
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
+                Spacer(Modifier.height(2.dp))
 
-            // 封面（比之前缩小一档），展开时从迷你播放条的封面位置平滑移上来
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
-                    Box(Modifier.fromMini(MiniGeom.cover, coverFinal, open)) {
-                        CoverImageFade(t.cover, coverSize, Corners.pane)
+                // 封面（比之前缩小一档），展开时从迷你播放条的封面位置平滑移上来
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
+                        Box(Modifier.fromMini(MiniGeom.cover, coverFinal, open)) {
+                            CoverImageFade(t.cover, coverSize, Corners.pane)
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(10.dp))
 
-            // 歌名 / 歌手：居中放在封面下方
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier.onGloballyPositioned { titleFinal = it.boundsInRoot() },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+                // 歌名 / 歌手：居中放在封面下方
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(
-                        Modifier.fromMini(MiniGeom.title, titleFinal, open),
+                        Modifier.onGloballyPositioned { titleFinal = it.boundsInRoot() },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
-                        Spacer(Modifier.height(2.dp))
-                        Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                        Column(
+                            Modifier.fromMini(MiniGeom.title, titleFinal, open),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
+                            Spacer(Modifier.height(2.dp))
+                            Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(4.dp))
 
-            // 歌词：上下、左右都居中，并在区域上下留空
-            Box(
-                Modifier.fillMaxWidth().height(lyricsH).onGloballyPositioned { lyricsFinal = it.boundsInRoot() },
-            ) {
+                // 歌词：上下、左右都居中，并在区域上下留空
                 Box(
-                    Modifier.fromMini(MiniGeom.lyric, lyricsFinal, open, minScale = 0.35f, startAlpha = 0.25f),
+                    Modifier.fillMaxWidth().height(lyricsH).onGloballyPositioned { lyricsFinal = it.boundsInRoot() },
                 ) {
-                    CenteredLyrics(
-                        Modifier.fillMaxSize().padding(vertical = 6.dp),
-                        activeSize = 22, nearSize = 14, farSize = 11, showFar = false,
-                    )
+                    Box(
+                        Modifier.fromMini(MiniGeom.lyric, lyricsFinal, open, minScale = 0.35f, startAlpha = 0.25f),
+                    ) {
+                        CenteredLyrics(
+                            Modifier.fillMaxSize().padding(vertical = 6.dp),
+                            activeSize = 22, nearSize = 14, farSize = 11, showFar = false,
+                        )
+                    }
                 }
+
+                if (UI.showHotComments) {
+                    Spacer(Modifier.height(6.dp))
+                    if (comments.isNotEmpty()) {
+                        HotCommentsPreview(comments, onOpen = { UI.commentsOpen = true })
+                    } else if (commentsLoaded) {
+                        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+                            Label("暂时没有热评", 12, FontWeight.Normal, Color.White.copy(alpha = 0.38f))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
             }
 
-            Spacer(Modifier.height(2.dp))
-
-            // 网易云热评：横向滑动的玻璃卡片
-            if (comments.isNotEmpty()) {
-                HotCommentsRow(comments, Modifier.fillMaxWidth().height(commentsH))
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
+            LiveProgressBar()
             Spacer(Modifier.height(6.dp))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -203,42 +220,58 @@ private fun Modifier.fromMini(
 }
 
 @Composable
-private fun HotCommentsRow(comments: List<HotComment>, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(20.dp)) {
+private fun HotCommentsPreview(comments: List<HotComment>, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .clickable { onOpen() }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFFF6B70)))
             Spacer(Modifier.width(6.dp))
-            Label("网易云热评", 12, FontWeight.Bold, Color.White.copy(alpha = 0.72f), letterSpacing = 0.2.sp)
+            Label("网易云热评", 12, FontWeight.Bold, Color.White.copy(alpha = 0.75f), letterSpacing = 0.2.sp)
+            Spacer(Modifier.weight(1f))
+            Label("查看全部 ›", 11, FontWeight.Normal, Color.White.copy(alpha = 0.45f))
         }
-        Spacer(Modifier.height(6.dp))
-        LazyRow(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(comments.size) { i -> CommentCard(comments[i]) }
+        Spacer(Modifier.height(4.dp))
+        comments.take(2).forEach { c ->
+            CommentPreviewCard(c, onClick = onOpen)
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun CommentCard(c: HotComment) {
+private fun CommentPreviewCard(c: HotComment, onClick: () -> Unit) {
     val shape = RoundedCornerShape(Corners.card.dp)
-    Column(
-        Modifier.width(272.dp).fillMaxHeight().clip(shape)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
             .background(Color(0x1AFFFFFF))
             .border(1.dp, Color(0x26FFFFFF), shape)
+            .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CoverImage(c.avatar, 22.dp, 11)
-            Spacer(Modifier.width(7.dp))
-            Label(c.user, 11, FontWeight.Medium, Color.White.copy(alpha = 0.72f), modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFF6B70).copy(alpha = 0.8f), modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(3.dp))
-            Label(fmtLiked(c.liked), 10, FontWeight.Normal, Color.White.copy(alpha = 0.5f))
+        CoverImage(c.avatar, 28.dp, 14)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(c.user, 12, FontWeight.Medium, Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.weight(1f), maxLines = 1)
+                Icon(
+                    Icons.Rounded.Favorite, null,
+                    tint = if (c.isLiked) Color(0xFFFF6B70) else Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+                Label(fmtLiked(c.liked), 10, FontWeight.Normal, Color.White.copy(alpha = 0.5f))
+            }
+            Spacer(Modifier.height(4.dp))
+            Label(
+                c.content, 12, FontWeight.Normal, Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.fillMaxWidth(), maxLines = 2, letterSpacing = 0.1.sp,
+            )
         }
-        Spacer(Modifier.height(7.dp))
-        Label(
-            c.content, 12, FontWeight.Normal, Color.White.copy(alpha = 0.9f),
-            modifier = Modifier.fillMaxWidth(), maxLines = 2, letterSpacing = 0.1.sp,
-        )
     }
 }
 
@@ -361,6 +394,13 @@ private fun SweepLyricLine(text: String, active: Boolean, progress: Float, big: 
             letterSpacing = 0.sp,
         ),
     )
+}
+
+@Composable
+internal fun LiveProgressBar(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
+    }
 }
 
 @Composable

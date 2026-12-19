@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import com.cloudy.music.ui.CloudyApp
+import com.cloudy.music.ui.CommentsScreen
 import com.cloudy.music.ui.DonateScreen
 import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         Player.init(applicationContext)
+        UI.showHotComments = Prefs.getBool("show_comments", true)
         enableEdgeToEdge()
         setContent { Root() }
     }
@@ -56,7 +58,16 @@ private fun Root() {
             else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
             exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
             else fadeOut(tween(MotionTokens.LEAVE)),
-        ) { NowPlayingScreen(onClose = { UI.nowPlayingOpen = false }) }
+        ) { NowPlayingScreen(onClose = { UI.nowPlayingOpen = false; UI.commentsOpen = false }) }
+
+        // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
+        AnimatedVisibility(
+            visible = UI.commentsOpen && !landscape,
+            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+            else fadeOut(tween(MotionTokens.LEAVE)),
+        ) { CommentsScreen(onClose = { UI.commentsOpen = false }) }
 
         // 打赏作者页：同一套进出场
         AnimatedVisibility(

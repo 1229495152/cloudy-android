@@ -76,6 +76,14 @@ fun SettingsScreen() {
                 })
             }
             DividerLine()
+            // 网易云热评开关
+            SettingsRow("网易云热评", "竖屏播放页显示热评，可点开看全部 / 发评论 / 点赞") {
+                SwitchBox(checked = UI.showHotComments, onChange = { on ->
+                    UI.showHotComments = on
+                    com.cloudy.music.Prefs.putBool("show_comments", on)
+                })
+            }
+            DividerLine()
             // 深色模式：点这一行，新主题从这一行圆形扩散（themeReveal）
             SettingsRow("深色模式", "点击切换 · 新主题从这一行圆形扩散") {
                 Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
@@ -110,7 +118,7 @@ fun SettingsScreen() {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v1.6.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v1.7.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

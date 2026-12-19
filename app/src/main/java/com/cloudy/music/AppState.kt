@@ -53,6 +53,10 @@ object UI {
     var desktopLyric by mutableStateOf(false)
     var playlistOpen by mutableStateOf<PlaylistRef?>(null)
     var loginDialogOpen by mutableStateOf(false)
+    /** 竖屏播放页是否显示网易云热评（设置里可关）。 */
+    var showHotComments by mutableStateOf(true)
+    /** 全部评论二级页。 */
+    var commentsOpen by mutableStateOf(false)
 
     /** 首页搜索抽屉。 */
     var searchOpen by mutableStateOf(false)

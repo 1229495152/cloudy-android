@@ -63,25 +63,34 @@ fun MineScreen() {
                 CoverImage(profile.avatar, 56.dp, 28)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label(profile.nickname, 18, FontWeight.Bold)
-                        Spacer(Modifier.width(6.dp))
-                        if (Account.vip.isNotEmpty()) {
-                            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(p.accent.copy(alpha = 0.18f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                Label(Account.vip.first().name, 9, FontWeight.ExtraBold, p.accent)
-                            }
-                        }
-                    }
+                    Label(profile.nickname, 18, FontWeight.Bold, maxLines = 1)
                     Label("UID ${profile.uid}", 11, color = p.faint)
                 }
-                Label("退出登录", 11, color = p.muted, modifier = Modifier.clickable {
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (Account.vip.isNotEmpty()) {
+                    val m = Account.vip.first()
+                    Box(
+                        Modifier.clip(RoundedCornerShape(5.dp)).background(p.accent.copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Label(m.name, 10, FontWeight.Bold, p.accent, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Label("Lv.${m.level}", 10, FontWeight.Bold, p.accent, maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    val dateText = if (m.expires > 0) {
+                        "到期 " + java.text.SimpleDateFormat("yyyy-MM-dd").format(java.util.Date(m.expires))
+                    } else "长期有效"
+                    Label(dateText, 11, FontWeight.Normal, p.muted, modifier = Modifier.weight(1f), maxLines = 1)
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.width(10.dp))
+                Label("退出登录", 11, FontWeight.Medium, p.muted, modifier = Modifier.clickable {
                     Account.logout()
                 })
-            }
-            if (Account.vip.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                val m = Account.vip.first()
-                Label("会员：${m.name} · Lv.${m.level}" + (if (m.expires > 0) " · 到期 ${java.text.SimpleDateFormat("yyyy-MM-dd").format(java.util.Date(m.expires))}" else ""), 11, color = p.muted)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
