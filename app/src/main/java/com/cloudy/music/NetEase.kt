@@ -125,9 +125,10 @@ object NetEase {
         )
     }
 
-    /** 私人 FM：网易云 /api/v1/radio/get 返回的旧格式歌曲列表（artists/album/duration）。 */
-    fun fmSongs(): List<Track> {
-        val j = get("/api/v1/radio/get?csrf_token=")
+    /** 私人 FM：`mode` 为 DEFAULT(常青) / FAMILIAR(熟悉) / aidj(心动) / EXPLORE 等。 */
+    fun fmSongs(mode: String = "DEFAULT"): List<Track> {
+        val m = java.net.URLEncoder.encode(mode, "UTF-8")
+        val j = get("/api/v1/radio/get?mode=$m&limit=3&csrf_token=")
         val arr = j.optJSONArray("data") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { runCatching { trackFromOld(it) }.getOrNull() }

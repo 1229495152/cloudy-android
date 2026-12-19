@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.0
+**作者：白菜不是Cabbage** · v2.1.1
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,12 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.1 新增
+
+- **私人FM 重新设计**：去掉顶部「私人FM」大标题和「换一批」按钮；顶部改为模式分段：常青模式 / 熟悉模式 / 心动模式，对应网易云 `/api/v1/radio/get?mode=DEFAULT|FAMILIAR|aidj&limit=3`；点当前模式可重新取一批
+- **液态玻璃主卡片**：FM 主卡片改成与「我的」账号卡同款半透明白色渐变 + 渐变高光描边（液态玻璃材质），卡片下面是当前歌曲封面/歌名/歌手与「播放全部」
+- 卡片后面直接跟推荐列表（当前模式 · 为你推荐 + 3 首），不再放换一批类按钮
 
 ## v2.1.0 新增
 
