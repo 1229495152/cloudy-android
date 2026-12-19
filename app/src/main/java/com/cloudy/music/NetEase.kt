@@ -160,41 +160,122 @@ object NetEase {
 
     // ------------------------------------------------------------------ 登录
 
-    /** 1) 拿登录二维码的 unikey → 二维码内容为 https://music.163.com/login?codekey=<key>（type 必须用 3，与 Cloudy / NeteaseCloudMusicApi 一致） */
+    private const val EAPI_BASE = "https://interfacepc.music.163.com"
+    private const val EAPI_KEY = "e82ckenh8dichen8"
+    private const val EAPI_UA = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/3.1.17.204416"
+    private var eapiNmtid: String = ""
+
+    private data class EapiResult(val json: JSONObject, val cookies: List<String>)
+
+    private fun md5Hex(s: String): String {
+        val d = java.security.MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8))
+        return d.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun aesEcbHex(text: String): String {
+        val cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding")
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(EAPI_KEY.toByteArray(Charsets.UTF_8), "AES"),
+        )
+        val out = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
+        return out.joinToString("") { "%02X".format(it) }
+    }
+
+    private fun deviceId(): String {
+        var d = Prefs.getString("device_id")
+        if (d.isBlank()) {
+            val chars = "0123456789ABCDEF"
+            d = (1..52).map { chars[(Math.random() * 16).toInt()] }.joinToString("")
+            Prefs.putString("device_id", d)
+        }
+        return d
+    }
+
+    /** 与 Cloudy api.ts 的 eapi() 完全一致：AES-ECB 加密 + md5 签名，POST 到 interfacepc.music.163.com。 */
+    private fun eapiPost(path: String, data: JSONObject): EapiResult {
+        val header = JSONObject()
+        header.put("osver", "Microsoft-Windows-10-Professional-build-19045-64bit")
+        header.put("deviceId", deviceId())
+        header.put("os", "pc")
+        header.put("appver", "3.1.17.204416")
+        header.put("versioncode", "140")
+        header.put("mobilename", "")
+        header.put("buildver", (System.currentTimeMillis() / 1000).toString())
+        header.put("resolution", "1920x1080")
+        header.put("channel", "netease")
+        header.put("requestId", "${System.currentTimeMillis()}_" + "%04d".format((Math.random() * 1000).toInt()))
+        header.put("__csrf", cookieField("__csrf"))
+        val musicU = cookieField("MUSIC_U")
+        if (musicU.isNotBlank()) header.put("MUSIC_U", musicU)
+        if (eapiNmtid.isNotBlank()) header.put("NMTID", eapiNmtid)
+        val body = JSONObject()
+        val it = data.keys()
+        while (it.hasNext()) { val k = it.next(); body.put(k, data.get(k)) }
+        body.put("header", header)
+        body.put("e_r", false)
+        val text = body.toString()
+        val digest = md5Hex("nobody" + path + "use" + text + "md5forencrypt")
+        val plain = path + "-36cd479b6b5-" + text + "-36cd479b6b5-" + digest
+        val params = aesEcbHex(plain)
+        val url = java.net.URL(EAPI_BASE + path.replace("/api/", "/eapi/"))
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 15000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("User-Agent", EAPI_UA)
+            setRequestProperty("Cookie", header.keys().asSequence().joinToString("; ") { k ->
+                k + "=" + java.net.URLEncoder.encode(header.optString(k), "UTF-8")
+            })
+        }
+        try {
+            val form = "params=" + java.net.URLEncoder.encode(params, "UTF-8")
+            conn.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
+            val textResp = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val json = JSONObject(textResp)
+            val cookies = ArrayList<String>()
+            conn.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }
+                .forEach { e -> e.value.forEach { line ->
+                    val kv = line.substringBefore(';').trim()
+                    if (kv.startsWith("MUSIC_U=") || kv.startsWith("__csrf=") || kv.startsWith("NMTID=") ||
+                        kv.startsWith("MUSIC_A=")) {
+                        cookies.add(kv)
+                        if (kv.startsWith("NMTID=")) eapiNmtid = kv.substringAfter("NMTID=")
+                    }
+                } }
+            return EapiResult(json, cookies)
+        } finally { conn.disconnect() }
+    }
+
+    private fun cookieField(name: String): String {
+        if (cookie.isBlank()) return ""
+        return cookie.split(';').map { it.trim() }.firstOrNull { it.startsWith("$name=") }?.substringAfter("=") ?: ""
+    }
+
+    /** 1) 拿登录二维码的 unikey → 二维码内容为 https://music.163.com/login?codekey=<key>（type 必须用 3） */
     fun qrUnikey(): String {
-        val j = get("/api/login/qrcode/unikey?type=3", withCookie = false)
-        return j.optString("unikey")
+        val data = JSONObject().put("type", 3)
+        val r = eapiPost("/api/login/qrcode/unikey", data)
+        android.util.Log.d("CloudyLogin", "unikey code=${r.json.optInt("code")} cookies=${r.cookies.map { it.substringBefore("=") }}")
+        return r.json.optString("unikey")
     }
 
     /** 2) 轮询扫码结果：800 过期，801 等待扫码，802 已扫码待确认，803 成功（同时带上 Set-Cookie）。 */
     fun qrPoll(key: String): QrPoll {
-        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=3&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
-        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 12000; readTimeout = 15000
-            setRequestProperty("Referer", "https://music.163.com/")
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+        val data = JSONObject().put("key", key).put("type", 3)
+        val r = eapiPost("/api/login/qrcode/client/login", data)
+        val j = r.json
+        val code = j.optInt("code")
+        if (code == 803 || r.cookies.isNotEmpty()) {
+            android.util.Log.d("CloudyLogin", "poll code=$code cookies=${r.cookies.map { it.substringBefore("=") }}")
         }
-        try {
-            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val j = JSONObject(text)
-            val code = j.optInt("code")
-            var cookie = ""
-            if (code == 803) {
-                val set = conn.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }.flatMap { it.value }
-                val sb = StringBuilder()
-                for (line in set) for (part in line.split(";")) {
-                    val kv = part.trim()
-                    if (kv.startsWith("MUSIC_U=") || kv.startsWith("__csrf=") || kv.startsWith("NMTID=")) {
-                        if (sb.isNotEmpty()) sb.append("; "); sb.append(kv)
-                    }
-                }
-                cookie = sb.toString()
-            }
-            return QrPoll(code, optString(j, "message"), optString(j, "nickname"), optString(j, "avatarUrl"), cookie)
-        } finally { conn.disconnect() }
+        val cookie = r.cookies.joinToString("; ")
+        return QrPoll(code, optString(j, "message"), optString(j, "nickname"), optString(j, "avatarUrl"), cookie)
     }
 
-    /** 3) 登录成功后拿 Set-Cookie 里的 MUSIC_U。有些实现从 qrPoll 的响应头拿，这里从 /api/nuser/account/get 验证。 */
+    /** 3) 登录成功后拿 Set-Cookie 里的 MUSIC_U。 */
     fun accountGet(): UserProfile? {
         val j = get("/api/nuser/account/get")
         val p = j.optJSONObject("profile") ?: return null
@@ -204,32 +285,6 @@ object NetEase {
             avatar = p.optString("avatarUrl"),
             vipLevel = p.optInt("vipType"),
         )
-    }
-
-    /** Cookie 登录：粘贴 MUSIC_U=... 或整段 cookie。code 里已经带了 cookie 之后调 account.get()。 */
-    fun cookieFromLogin(key: String): String {
-        // 扫码成功后调 /api/login/qrcode/client/login，响应头 Set-Cookie 里带 MUSIC_U。
-        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=1&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
-        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 12000; readTimeout = 15000
-            setRequestProperty("Referer", "https://music.163.com/")
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-        }
-        try {
-            conn.inputStream.use { it.readBytes() }
-            val set = conn.headerFields.entries.firstOrNull { it.key?.equals("Set-Cookie", true) == true }?.value ?: emptyList()
-            val sb = StringBuilder()
-            for (line in set) {
-                for (part in line.split(";")) {
-                    val kv = part.trim()
-                    if (kv.startsWith("MUSIC_U=") || kv.startsWith("__csrf=") || kv.startsWith("NMTID=")) {
-                        if (sb.isNotEmpty()) sb.append("; ")
-                        sb.append(kv)
-                    }
-                }
-            }
-            return sb.toString()
-        } finally { conn.disconnect() }
     }
 
     // ------------------------------------------------------------ 用户与歌单
