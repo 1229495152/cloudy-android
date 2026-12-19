@@ -3,10 +3,12 @@ package com.cloudy.music.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,9 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 正在播放页 —— Cloudy 的 ui_nowplaying.go / ui_nowplaying_portrait.go：
@@ -57,75 +64,187 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 
 @Composable
 private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
-    val lyric = Player.lyric
-    val lineIdx = lyric?.indexAt(Player.positionMs) ?: -1
-    val listState = rememberLazyListState()
-    LaunchedEffect(lineIdx) { if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0)) }
+    var coverFinal by remember { mutableStateOf<Rect?>(null) }
+    var titleFinal by remember { mutableStateOf<Rect?>(null) }
+    var lyricsFinal by remember { mutableStateOf<Rect?>(null) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(coverFinal, titleFinal, lyricsFinal) {
+        if (progress.value < 1f && coverFinal != null && titleFinal != null && lyricsFinal != null) {
+            if (MiniGeom.cover == null) progress.snapTo(1f)
+            else progress.animateTo(1f, tween(520, easing = MotionTokens.ease))
+        }
+    }
+    val open = progress.value
+
+    var comments by remember(t.id) { mutableStateOf<List<HotComment>>(emptyList()) }
+    LaunchedEffect(t.id) {
+        comments = withContext(Dispatchers.IO) {
+            runCatching { NetEase.hotComments(t.id, 8) }.getOrDefault(emptyList())
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val coverSize: Dp = minOf(maxWidth - 48.dp, maxHeight * 0.345f)
-        Column(Modifier.fillMaxSize().padding(top = 34.dp, bottom = 20.dp, start = 24.dp, end = 24.dp)) {
-            // 顶栏
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val coverSize: Dp = minOf(maxWidth - 64.dp, maxHeight * 0.25f, 300.dp)
+        val lyricsH: Dp = (maxHeight * 0.21f).coerceAtLeast(120.dp)
+        val commentsH: Dp = (maxHeight * 0.12f).coerceIn(84.dp, 122.dp)
+        val playSize: Dp = if (maxHeight < 700.dp) 56.dp else 66.dp
+
+        Column(Modifier.fillMaxSize().padding(top = 28.dp, bottom = 16.dp, start = 22.dp, end = 22.dp)) {
+            // 顶栏：只留收起，歌名和歌手都放到封面下面居中
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
                     modifier = Modifier.size(30.dp).clickable { onClose() })
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Label(t.name, 15, FontWeight.Bold, Color.White)
-                    Label(t.artists, 12, color = Color.White.copy(alpha = 0.6f))
-                }
-                Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(2.dp))
 
-            // 大封面（宽 = 屏宽 - 48，圆角 20）
+            // 封面（比之前缩小一档），展开时从迷你播放条的封面位置平滑移上来
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CoverImageFade(t.cover, coverSize, Corners.pane)
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            // 歌名 / 歌手
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label(t.name, 24, FontWeight.Bold, Color.White, letterSpacing = (-0.4).sp)
-                    Spacer(Modifier.height(2.dp))
-                    Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
+                Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
+                    Box(Modifier.fromMini(MiniGeom.cover, coverFinal, open)) {
+                        CoverImageFade(t.cover, coverSize, Corners.pane)
+                    }
                 }
-                Icon(Icons.Rounded.FavoriteBorder, "喜欢", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // 歌词
-            LyricsView(lineIdx, listState, Modifier.weight(1f).fillMaxWidth(), big = 22)
+            // 歌名 / 歌手：居中放在封面下方
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.onGloballyPositioned { titleFinal = it.boundsInRoot() },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(
+                        Modifier.fromMini(MiniGeom.title, titleFinal, open),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
+                        Spacer(Modifier.height(2.dp))
+                        Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                    }
+                }
+            }
 
-            // 进度
+            Spacer(Modifier.height(4.dp))
+
+            // 歌词：上下、左右都居中，并在区域上下留空
+            Box(
+                Modifier.fillMaxWidth().height(lyricsH).onGloballyPositioned { lyricsFinal = it.boundsInRoot() },
+            ) {
+                Box(
+                    Modifier.fromMini(MiniGeom.lyric, lyricsFinal, open, minScale = 0.35f, startAlpha = 0.25f),
+                ) {
+                    CenteredLyrics(
+                        Modifier.fillMaxSize().padding(vertical = 6.dp),
+                        activeSize = 22, nearSize = 14, farSize = 11, showFar = false,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            // 网易云热评：横向滑动的玻璃卡片
+            if (comments.isNotEmpty()) {
+                HotCommentsRow(comments, Modifier.fillMaxWidth().height(commentsH))
+            }
+
+            Spacer(Modifier.weight(1f))
+
             ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
-            // 播放控制
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Shuffle, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.SkipPrevious, "上一首", tint = Color.White,
-                    modifier = Modifier.size(36.dp).clickable { Player.prev() })
-                Spacer(Modifier.width(22.dp))
+                    modifier = Modifier.size(34.dp).clickable { Player.prev() })
+                Spacer(Modifier.width(18.dp))
                 Box(
-                    Modifier.size(70.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable { Player.toggle() },
+                    Modifier.size(playSize).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable { Player.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停",
-                        tint = Color.White, modifier = Modifier.size(38.dp))
+                        tint = Color.White, modifier = Modifier.size(playSize * 0.52f))
                 }
-                Spacer(Modifier.width(22.dp))
+                Spacer(Modifier.width(18.dp))
                 Icon(Icons.Rounded.SkipNext, "下一首", tint = Color.White,
-                    modifier = Modifier.size(36.dp).clickable { Player.next() })
+                    modifier = Modifier.size(34.dp).clickable { Player.next() })
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.Repeat, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(22.dp))
             }
         }
     }
+}
+
+/** 把元素从迷你播放条里的 start 矩形平滑过渡到播放页里的 final 矩形。 */
+private fun Modifier.fromMini(
+    start: Rect?,
+    final: Rect?,
+    progress: Float,
+    minScale: Float = 0.2f,
+    startAlpha: Float = 1f,
+): Modifier {
+    if (start == null || final == null || final.width <= 0f || final.height <= 0f) return this
+    val startScale = minOf(start.width / final.width, start.height / final.height).coerceIn(minScale, 1f)
+    val dx = start.center.x - final.center.x
+    val dy = start.center.y - final.center.y
+    return this.graphicsLayer {
+        val q = 1f - progress
+        val sc = 1f + (startScale - 1f) * q
+        scaleX = sc
+        scaleY = sc
+        translationX = dx * q
+        translationY = dy * q
+        alpha = startAlpha + (1f - startAlpha) * progress
+    }
+}
+
+@Composable
+private fun HotCommentsRow(comments: List<HotComment>, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(20.dp)) {
+            Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFFF6B70)))
+            Spacer(Modifier.width(6.dp))
+            Label("网易云热评", 12, FontWeight.Bold, Color.White.copy(alpha = 0.72f), letterSpacing = 0.2.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        LazyRow(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(comments.size) { i -> CommentCard(comments[i]) }
+        }
+    }
+}
+
+@Composable
+private fun CommentCard(c: HotComment) {
+    val shape = RoundedCornerShape(Corners.card.dp)
+    Column(
+        Modifier.width(272.dp).fillMaxHeight().clip(shape)
+            .background(Color(0x1AFFFFFF))
+            .border(1.dp, Color(0x26FFFFFF), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CoverImage(c.avatar, 22.dp, 11)
+            Spacer(Modifier.width(7.dp))
+            Label(c.user, 11, FontWeight.Medium, Color.White.copy(alpha = 0.72f), modifier = Modifier.weight(1f), maxLines = 1)
+            Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFF6B70).copy(alpha = 0.8f), modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(3.dp))
+            Label(fmtLiked(c.liked), 10, FontWeight.Normal, Color.White.copy(alpha = 0.5f))
+        }
+        Spacer(Modifier.height(7.dp))
+        Label(
+            c.content, 12, FontWeight.Normal, Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.fillMaxWidth(), maxLines = 2, letterSpacing = 0.1.sp,
+        )
+    }
+}
+
+private fun fmtLiked(n: Int): String = when {
+    n >= 10000 -> "%.1f万".format(n / 10000f)
+    else -> n.toString()
 }
 
 /* ------------------------------------------------------------------ 横屏 */

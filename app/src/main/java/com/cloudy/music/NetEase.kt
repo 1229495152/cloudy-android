@@ -29,6 +29,14 @@ data class LyricDoc(val lines: List<LyricLine>, val raw: String) {
     }
 }
 
+data class HotComment(
+    val id: Long,
+    val user: String,
+    val avatar: String,
+    val content: String,
+    val liked: Int,
+)
+
 /** 登录二维码的轮询结果。 */
 data class QrPoll(val code: Int, val message: String = "", val nickname: String = "", val avatar: String = "", val cookie: String = "")
 
@@ -421,5 +429,28 @@ object NetEase {
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             PickPlaylist(o.optLong("id"), o.optString("name"), o.optString("picUrl"), o.optLong("playCount"))
         }
+    }
+
+    /** 网易云热评（R_SO_4_歌曲 id）。 */
+    fun hotComments(songId: Long, limit: Int = 8): List<HotComment> {
+        val j = runCatching {
+            get("/api/v1/resource/comments/R_SO_4_$songId?limit=20&offset=0")
+        }.getOrNull() ?: return emptyList()
+        val arr = j.optJSONArray("hotComments") ?: j.optJSONArray("topComments") ?: return emptyList()
+        val out = ArrayList<HotComment>()
+        for (i in 0 until minOf(arr.length(), limit)) {
+            val c = arr.optJSONObject(i) ?: continue
+            val u = c.optJSONObject("user")
+            out.add(
+                HotComment(
+                    id = c.optLong("commentId"),
+                    user = u?.optString("nickname") ?: "",
+                    avatar = u?.optString("avatarUrl") ?: "",
+                    content = c.optString("content"),
+                    liked = c.optInt("likedCount"),
+                )
+            )
+        }
+        return out
     }
 }

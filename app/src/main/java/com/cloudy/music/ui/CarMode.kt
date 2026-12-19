@@ -274,7 +274,7 @@ fun CarModeScreen() {
                     }
 
                     // 右边：居中歌词
-                    CarLyrics(Modifier.width(lyricWidth).fillMaxHeight())
+                    CenteredLyrics(Modifier.width(lyricWidth).fillMaxHeight(), activeSize = 26, nearSize = 17, farSize = 13)
                 }
             }
         }

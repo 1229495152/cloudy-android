@@ -4,6 +4,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+
+/** 迷你播放条在根布局里的位置，展开播放页时做共享元素位移用。 */
+object MiniGeom {
+    var cover by mutableStateOf<Rect?>(null)
+    var title by mutableStateOf<Rect?>(null)
+    var lyric by mutableStateOf<Rect?>(null)
+}
 
 enum class RootTab { HOME, MINE, SETTINGS }
 

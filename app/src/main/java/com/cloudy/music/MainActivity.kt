@@ -49,20 +49,13 @@ private fun Root() {
         ) {
         CloudyApp()
 
-        // 正在播放页：从底部的迷你播放条往上「长」出来（Cloudy nowPlayingLayer 的 580ms），
-        // 收起时快速地缩回去（500ms）。动效关：直接切。横屏由车载沉浸页接管，不再叠这个层。
+        // 正在播放页：背景淡入，封面/歌名歌手/歌词从迷你播放条的对应位置平滑移位过来（NowPlayingScreen 内做共享位移动画）。
         AnimatedVisibility(
             visible = UI.nowPlayingOpen && !landscape,
             enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
-                scaleIn(tween(580, easing = MotionTokens.ease), initialScale = 0.90f,
-                    transformOrigin = TransformOrigin(0.5f, 1f)) +
-                slideInVertically(tween(580, easing = MotionTokens.ease)) { it / 24 },
+            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
             exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(MotionTokens.LEAVE)) +
-                scaleOut(tween(500, easing = MotionTokens.ease), targetScale = 0.94f,
-                    transformOrigin = TransformOrigin(0.5f, 1f)) +
-                slideOutVertically(tween(500, easing = MotionTokens.ease)) { it / 24 },
+            else fadeOut(tween(MotionTokens.LEAVE)),
         ) { NowPlayingScreen(onClose = { UI.nowPlayingOpen = false }) }
 
         // 打赏作者页：同一套进出场

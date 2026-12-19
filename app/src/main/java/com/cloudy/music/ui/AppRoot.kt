@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -50,15 +53,27 @@ import android.app.Activity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cloudy.music.CloudySans
 import com.cloudy.music.Corners
 import com.cloudy.music.DarkPalette
 import com.cloudy.music.LightPalette
 import com.cloudy.music.LocalCloudyPalette
+import com.cloudy.music.MiniGeom
 import com.cloudy.music.MotionLevel
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
@@ -111,7 +126,7 @@ fun CloudyApp() {
                         Box(Modifier.fillMaxSize()) {
                             PageHost(Modifier.fillMaxSize())
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                MiniPlayerBar()
+                                if (!UI.nowPlayingOpen) MiniPlayerBar()
                                 BottomNav()
                             }
                         }
@@ -250,26 +265,94 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
         val track = Player.current ?: return@AnimatedVisibility
         val interaction = remember { MutableInteractionSource() }
         val press = rememberPressScale(interaction, 0.97f)
+        val shape = RoundedCornerShape(Corners.pane.dp)
+        // 液态玻璃：半透明渐变底 + 顶部高光 + 渐变描边，跟首页不透明的台历卡片明显区分
+        val glassFill = Brush.linearGradient(
+            colors = if (p.dark) listOf(
+                Color(0x4DFFFFFF), Color(0x1AFFFFFF), Color(0x0AFFFFFF), Color(0x1FFFFFFF),
+            ) else listOf(
+                Color(0xE6FFFFFF), Color(0xB8FFFFFF), Color(0x99FFFFFF), Color(0xD9FFFFFF),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(1200f, 260f),
+        )
+        val glassEdge = Brush.linearGradient(
+            colors = if (p.dark) listOf(
+                Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x33FFFFFF), Color(0x66FFFFFF),
+            ) else listOf(
+                Color(0xFFFFFFFF), Color(0x66FFFFFF), Color(0x99FFFFFF), Color(0xE6FFFFFF),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(1200f, 260f),
+        )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .graphicsLayer { scaleX = press; scaleY = press }
-                .clip(RoundedCornerShape(Corners.card.dp))
-                .background(p.pane)
+                .clip(shape)
+                .background(glassFill)
+                .border(1.dp, glassEdge, shape)
                 .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverImage(track.cover, 40.dp, Corners.small)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Label(track.name, 13, FontWeight.SemiBold)
-                Label(track.artists, 11.5f.toInt(), color = p.muted)
+            Box(Modifier.onGloballyPositioned { MiniGeom.cover = it.boundsInRoot() }) {
+                CoverImage(track.cover, 42.dp, 13)
             }
+            Spacer(Modifier.width(10.dp))
+            Column(
+                Modifier.widthIn(max = 120.dp).onGloballyPositioned { MiniGeom.title = it.boundsInRoot() },
+            ) {
+                Label(track.name, 13, FontWeight.Medium, p.text, maxLines = 1, letterSpacing = (-0.1).sp)
+                Label(track.artists, 11, FontWeight.Normal, p.muted, maxLines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
+            MiniLyricLine(
+                Modifier.weight(1f).height(34.dp).onGloballyPositioned { MiniGeom.lyric = it.boundsInRoot() }
+            )
+            Spacer(Modifier.width(8.dp))
             Icon(
                 if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = "播放/暂停",
                 tint = p.text,
-                modifier = Modifier.size(28.dp).clickable { Player.toggle() },
+                modifier = Modifier.size(30.dp).clickable { Player.toggle() },
+            )
+        }
+    }
+}
+
+/** 迷你播放条中间空隙里的动态歌词：当前句逐字点亮。 */
+@Composable
+private fun MiniLyricLine(modifier: Modifier = Modifier) {
+    val p = LocalCloudyPalette.current
+    val lyric = Player.lyric
+    val lines = lyric?.lines ?: emptyList()
+    val idx = if (lines.isEmpty()) -1 else lyric!!.indexAt(Player.positionMs)
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        if (idx >= 0) {
+            val line = lines[idx]
+            val next = lines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 4000)
+            val progress = ((Player.positionMs - line.timeMs).toFloat() /
+                (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+            val chars = line.text.length
+            val n = (chars * progress).toInt().coerceIn(0, chars)
+            BasicText(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = p.text.copy(alpha = 0.95f), fontWeight = FontWeight.Medium)) {
+                        append(line.text.substring(0, n))
+                    }
+                    withStyle(SpanStyle(color = p.muted.copy(alpha = 0.62f), fontWeight = FontWeight.Normal)) {
+                        append(line.text.substring(n))
+                    }
+                },
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFamily = CloudySans,
+                    letterSpacing = 0.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

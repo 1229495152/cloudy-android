@@ -88,20 +88,30 @@ fun HomeScreen() {
             Spacer(Modifier.height(12.dp))
 
             if (!wide) {
-                // 竖屏：页签做成一行横向胶囊（不再占右侧一列，卡片就是整宽的）
+                // 竖屏：四个胶囊等宽、整行居中
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     deckPages.forEachIndexed { i, pg ->
                         val chosen = i == front
                         Box(
-                            Modifier.clip(RoundedCornerShape(Corners.capsule.dp))
+                            Modifier.weight(1f).height(34.dp)
+                                .clip(RoundedCornerShape(Corners.capsule.dp))
                                 .background(if (chosen) p.accent else p.hover)
                                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                     if (i != front) { front = i; scope.launch { flip.snapTo(0f) } }
-                                }.padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) { Label(pg.title, 12, if (chosen) FontWeight.Bold else FontWeight.Normal, if (chosen) p.onAccent else p.muted) }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Label(
+                                pg.title, 12,
+                                if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                if (chosen) p.onAccent else p.muted,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
