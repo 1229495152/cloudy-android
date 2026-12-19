@@ -184,7 +184,7 @@ object Player {
         tickJob?.cancel()
         tickJob = scope.launch {
             while (true) {
-                delay(60)
+                delay(16)
                 if (playing) {
                     val p = exo?.currentPosition?.toLong() ?: positionMs
                     if (p >= 0) positionMs = p

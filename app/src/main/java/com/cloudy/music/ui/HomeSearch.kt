@@ -59,7 +59,7 @@ fun HomeSearchWidget() {
     val p = LocalCloudyPalette.current
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
-    var open by remember { mutableStateOf(UI.searchOpen) }
+    val open = UI.searchOpen
 
     fun remember(q: String) {
         if (q.isBlank()) return
@@ -110,7 +110,7 @@ fun HomeSearchWidget() {
                 .background(p.pane)
                 .border(1.dp, if (open) p.accent.copy(alpha = 0.6f) else p.hairline, RoundedCornerShape(Corners.capsule.dp))
                 .padding(horizontal = 14.dp)
-                .then(if (!open) Modifier.clickable { UI.searchOpen = true; open = true } else Modifier),
+                .then(if (!open) Modifier.clickable { UI.searchOpen = true } else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Search, null, tint = if (open) p.accent else p.muted, modifier = Modifier.size(18.dp))
@@ -135,7 +135,7 @@ fun HomeSearchWidget() {
                 PressableCapsule(onClick = { submit() }) { Label("搜索", 12, FontWeight.SemiBold, p.accent) }
                 Spacer(Modifier.width(4.dp))
                 Label("取消", 12, color = p.muted, modifier = Modifier.clickable {
-                    UI.searchOpen = false; open = false
+                    UI.searchOpen = false
                     SearchState.submitted = false
                     runCatching { focusRequester.freeFocus() }
                 })

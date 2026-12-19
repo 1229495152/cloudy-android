@@ -14,12 +14,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -60,11 +66,15 @@ fun CenteredLyrics(
         return
     }
     val lines = lyric.lines
-    val idx = lyric.indexAt(Player.positionMs).coerceIn(0, lines.lastIndex)
+    // 只在“当前行”变化时才重组整块歌词；逐字进度在 SweepLine 内部单独读取，
+    // 这样 60fps 的进度更新只重绘当前那一行，不会再让整块歌词/整页跟着卡。
+    val idx by remember(lyric) {
+        derivedStateOf { lyric.indexAt(Player.positionMs).coerceIn(0, lines.lastIndex) }
+    }
 
     Box(modifier, contentAlignment = Alignment.Center) {
         // 直接按当前时间对应的行绘制（不做整块 AnimatedContent 延迟过渡），
-        // 这样换行只取决于 60ms 的播放进度采样，不会出现歌词慢半拍/卡顿。
+        // 换行只取决于播放进度采样，不会出现歌词慢半拍。
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,9 +88,13 @@ fun CenteredLyrics(
                 val line = lines[i]
                 if (offset == 0) {
                     val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
-                    val progress = ((Player.positionMs - line.timeMs).toFloat() /
-                        (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    SweepLine(line.text, progress, activeSize, activeAlpha)
+                    SweepLine(
+                        text = line.text,
+                        size = activeSize,
+                        alpha = activeAlpha,
+                        startMs = line.timeMs,
+                        nextMs = next,
+                    )
                     Spacer(Modifier.height(10.dp))
                 } else {
                     val far = kotlin.math.abs(offset) == 2
@@ -103,26 +117,38 @@ fun CenteredLyrics(
 }
 
 @Composable
-private fun SweepLine(text: String, progress: Float, size: Int, alpha: Float) {
-    val chars = text.length
-    val n = (chars * progress).toInt().coerceIn(0, chars)
-    val lit = text.substring(0, n)
-    val rest = text.substring(n)
-    BasicText(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = Color.White.copy(alpha = alpha), fontWeight = FontWeight.Bold)) { append(lit) }
-            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.45f * alpha), fontWeight = FontWeight.Bold)) { append(rest) }
-        },
-        style = TextStyle(
-            fontSize = size.sp,
-            lineHeight = (size * 1.35f).sp,
-            fontFamily = CloudySans,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.2).sp,
-            textAlign = TextAlign.Center,
-        ),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, nextMs: Long) {
+    // 进度在 draw 阶段读取：只重绘当前行的一层白色遮罩，不触发重组。
+    val progress = remember(text, startMs, nextMs) {
+        derivedStateOf {
+            ((Player.positionMs - startMs).toFloat() / (nextMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    }
+    val baseStyle = TextStyle(
+        color = Color.White.copy(alpha = 0.42f * alpha),
+        fontSize = size.sp,
+        lineHeight = (size * 1.35f).sp,
+        fontFamily = CloudySans,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp,
+        textAlign = TextAlign.Center,
     )
+    val litStyle = baseStyle.copy(color = Color.White.copy(alpha = alpha))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.wrapContentWidth()) {
+            BasicText(text = text, style = baseStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(
+                text = text,
+                style = litStyle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.matchParentSize().drawWithContent {
+                    val w = this@drawWithContent.size.width
+                    clipRect(right = w * progress.value) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+            )
+        }
+    }
 }

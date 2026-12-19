@@ -1,5 +1,6 @@
 package com.cloudy.music.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -89,6 +90,8 @@ fun CarModeScreen() {
     var songs by remember { mutableStateOf<Map<Long, List<Track>>>(emptyMap()) }
     var songsLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // 横屏里打开歌单详情时，系统返回先收起详情而不是退出 App
+    BackHandler(enabled = detailOpen) { detailOpen = false }
 
     // 提示（VIP/版权/播放失败）显示 3 秒
     LaunchedEffect(Player.toast) {
@@ -120,7 +123,7 @@ fun CarModeScreen() {
                         list.kind == 5 -> {
                             val uid = Account.profile?.uid
                             if (uid == null) emptyList()
-                            else NetEase.songsByIds(NetEase.likedIds(uid).take(200))
+                            else NetEase.songsByIds(NetEase.likedIds(uid))
                         }
                         else -> NetEase.playlist(list.id).second
                     }
@@ -184,7 +187,7 @@ fun CarModeScreen() {
                 val coverSize: Dp = minOf(
                     maxHeight - 190.dp,
                     300.dp,
-                    (maxWidth - 180.dp).coerceAtLeast(110.dp),
+                    (maxWidth * 0.36f).coerceAtLeast(100.dp),
                 ).coerceAtLeast(100.dp)
                 val centerBlockW = coverSize + 60.dp
                 Row(
@@ -192,19 +195,19 @@ fun CarModeScreen() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (detailOpen) {
-                        // 展开（三栏）：[歌单条 + 歌单详情] | 歌词 | [封面 + 歌名/进度/控制]
+                        // 展开（三栏）：[歌单条 + 歌单详情] | [封面 + 歌名/进度/控制] | 歌词（右半）
+                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                             CenteredLyrics(
-                                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                 activeSize = 26, nearSize = 17, farSize = 13,
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
-                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
                     } else {
-                        // 收起（两栏）：[歌单条 + 封面/歌名] 共占左侧，歌词占右侧并居中
-                        CarCenterBlock(track, coverSize, Modifier.width(centerBlockW).fillMaxHeight())
-                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        // 收起（两栏）：[歌单条 + 封面/歌名/控制] 作为一个整体占左半区（封面在左半区偏中间靠右），
+                        // 歌词占右半区并水平、垂直居中。
+                        CarCenterBlock(track, coverSize, Modifier.weight(0.45f).fillMaxHeight())
+                        Box(Modifier.weight(0.55f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                             CenteredLyrics(
                                 Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                 activeSize = 26, nearSize = 17, farSize = 13,

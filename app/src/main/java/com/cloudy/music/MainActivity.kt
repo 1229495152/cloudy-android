@@ -2,6 +2,7 @@ package com.cloudy.music
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +19,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import com.cloudy.music.ui.CloudyApp
@@ -46,19 +51,48 @@ private fun Root() {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
+        var npClosing by remember { mutableStateOf(false) }
+        LaunchedEffect(UI.nowPlayingOpen, landscape) {
+            if (!UI.nowPlayingOpen || landscape) npClosing = false
+        }
+        val canBack = !landscape && (
+            UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
+                UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
+            )
+        BackHandler(enabled = canBack) {
+            when {
+                UI.commentsOpen -> UI.commentsOpen = false
+                UI.nowPlayingOpen -> if (!npClosing) npClosing = true
+                UI.playlistOpen != null -> UI.playlistOpen = null
+                UI.loginDialogOpen -> UI.loginDialogOpen = false
+                UI.donateOpen -> UI.donateOpen = false
+                UI.searchOpen -> UI.searchOpen = false
+                UI.tab != RootTab.HOME -> UI.tab = RootTab.HOME
+            }
+        }
         CompositionLocalProvider(
             LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
         ) {
         CloudyApp()
 
         // 正在播放页：背景淡入，封面/歌名歌手/歌词从迷你播放条的对应位置平滑移位过来（NowPlayingScreen 内做共享位移动画）。
+        // 收起时先在页面内把元素平移动画回迷你条位置，再移除覆盖层。
         AnimatedVisibility(
             visible = UI.nowPlayingOpen && !landscape,
             enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
             else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
-            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(MotionTokens.LEAVE)),
-        ) { NowPlayingScreen(onClose = { UI.nowPlayingOpen = false; UI.commentsOpen = false }) }
+            exit = androidx.compose.animation.ExitTransition.None,
+        ) {
+            NowPlayingScreen(
+                closing = npClosing,
+                onClose = { if (!npClosing) npClosing = true },
+                onClosed = {
+                    npClosing = false
+                    UI.nowPlayingOpen = false
+                    UI.commentsOpen = false
+                },
+            )
+        }
 
         // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
         AnimatedVisibility(

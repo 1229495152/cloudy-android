@@ -1,6 +1,7 @@
 package com.cloudy.music.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +62,30 @@ fun MineScreen() {
             return@Column
         }
 
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane).padding(16.dp)) {
+        // 账号卡片做液态玻璃：半透明渐变底 + 渐变高光描边
+        val cardShape = RoundedCornerShape(Corners.pane.dp)
+        val cardFill = Brush.linearGradient(
+            colors = if (p.dark) listOf(
+                Color(0x38FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF), Color(0x1CFFFFFF),
+            ) else listOf(
+                Color(0xF2FFFFFF), Color(0xD9FFFFFF), Color(0xCCFFFFFF), Color(0xE6FFFFFF),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(900f, 300f),
+        )
+        val cardEdge = Brush.linearGradient(
+            colors = if (p.dark) listOf(
+                Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x2EFFFFFF), Color(0x4DFFFFFF),
+            ) else listOf(
+                Color(0xFFFFFFFF), Color(0x66FFFFFF), Color(0x99FFFFFF), Color(0xE6FFFFFF),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(900f, 300f),
+        )
+        Column(
+            Modifier.fillMaxWidth().clip(cardShape).background(cardFill)
+                .border(1.dp, cardEdge, cardShape).padding(16.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CoverImage(profile.avatar, 56.dp, 28)
                 Spacer(Modifier.width(12.dp))
@@ -176,7 +203,7 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
                 when (ref.id) {
                     -1L -> {
                         val uid = com.cloudy.music.Account.profile?.uid ?: return@withContext emptyList()
-                        val ids = com.cloudy.music.NetEase.likedIds(uid).take(100)
+                        val ids = com.cloudy.music.NetEase.likedIds(uid)
                         com.cloudy.music.NetEase.songsByIds(ids)
                     }
                     -2L -> emptyList()

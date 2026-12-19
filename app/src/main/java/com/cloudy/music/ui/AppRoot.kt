@@ -279,9 +279,9 @@ private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifi
         // 液态玻璃：半透明渐变底 + 顶部高光 + 渐变描边，跟首页不透明的台历卡片明显区分
         val glassFill = Brush.linearGradient(
             colors = if (p.dark) listOf(
-                Color(0x4DFFFFFF), Color(0x1AFFFFFF), Color(0x0AFFFFFF), Color(0x1FFFFFFF),
+                Color(0xF216171C), Color(0xEB191A20), Color(0xF217181E), Color(0xF01B1C22),
             ) else listOf(
-                Color(0xE6FFFFFF), Color(0xB8FFFFFF), Color(0x99FFFFFF), Color(0xD9FFFFFF),
+                Color(0xF2FFFFFF), Color(0xEDF2F3F7), Color(0xF0FFFFFF), Color(0xF4F7F7FA),
             ),
             start = Offset(0f, 0f),
             end = Offset(1200f, 260f),

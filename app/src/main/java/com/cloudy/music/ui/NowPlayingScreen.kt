@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
  *  · 逐字歌词、进度可点、点击封面区域可收起
  */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit) {
+fun NowPlayingScreen(closing: Boolean = false, onClose: () -> Unit, onClosed: () -> Unit = {}) {
     val t = Player.current ?: return
     var coverColors by remember(t.cover) { mutableStateOf<List<Color>>(emptyList()) }
     LaunchedEffect(t.cover) {
@@ -57,7 +57,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
         Backdrop(UI.backdrop, tint, Player.playing)
-        if (maxHeight > maxWidth * 1.2f) NowPlayingPortrait(t, tint, onClose)
+        if (maxHeight > maxWidth * 1.2f) NowPlayingPortrait(t, tint, onClose, closing, onClosed)
         else NowPlayingLandscape(t, tint, onClose)
     }
 }
@@ -65,15 +65,28 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 /* ------------------------------------------------------------------ 竖屏 */
 
 @Composable
-private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
+private fun NowPlayingPortrait(
+    t: Track,
+    tint: Color,
+    onClose: () -> Unit,
+    closing: Boolean,
+    onClosed: () -> Unit,
+) {
     var coverFinal by remember { mutableStateOf<Rect?>(null) }
     var titleFinal by remember { mutableStateOf<Rect?>(null) }
     var lyricsFinal by remember { mutableStateOf<Rect?>(null) }
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(coverFinal, titleFinal, lyricsFinal) {
-        if (progress.value < 1f && coverFinal != null && titleFinal != null && lyricsFinal != null) {
+    LaunchedEffect(coverFinal, titleFinal, lyricsFinal, closing) {
+        if (!closing && progress.value < 1f && coverFinal != null && titleFinal != null && lyricsFinal != null) {
             if (MiniGeom.cover == null) progress.snapTo(1f)
             else progress.animateTo(1f, tween(520, easing = MotionTokens.ease))
+        }
+    }
+    // 收起：反向把封面/歌名/歌词移回迷你播放条的位置，再通知外层移除覆盖层
+    LaunchedEffect(closing) {
+        if (closing) {
+            if (progress.value > 0f) progress.animateTo(0f, tween(440, easing = MotionTokens.ease))
+            onClosed()
         }
     }
     val open = progress.value
@@ -103,7 +116,7 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
 
         Column(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 14.dp, start = 22.dp, end = 22.dp)) {
             // 顶栏：只留收起，歌名和歌手都放到封面下面居中
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = open }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
                     modifier = Modifier.size(30.dp).clickable { onClose() })
                 Spacer(Modifier.weight(1f))
@@ -160,7 +173,9 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
                 if (UI.showHotComments) {
                     Spacer(Modifier.height(6.dp))
                     if (comments.isNotEmpty()) {
-                        HotCommentsPreview(comments, onOpen = { UI.commentsOpen = true })
+                        Box(Modifier.graphicsLayer { alpha = open }) {
+                            HotCommentsPreview(comments, onOpen = { UI.commentsOpen = true })
+                        }
                     } else if (commentsLoaded) {
                         Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                             Label("暂时没有热评", 12, FontWeight.Normal, Color.White.copy(alpha = 0.38f))
@@ -170,10 +185,10 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
             }
 
-            LiveProgressBar()
+            LiveProgressBar(Modifier.graphicsLayer { alpha = open })
             Spacer(Modifier.height(6.dp))
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = open }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Shuffle, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.SkipPrevious, "上一首", tint = Color.White,
