@@ -7,9 +7,17 @@ import androidx.compose.ui.geometry.Offset
 
 enum class RootTab { HOME, SEARCH, SETTINGS }
 
-/** 播放页背景（Cloudy 的 backdrop 场景）。 */
+/** 播放页背景（Cloudy 的 backdrop 场景 backdropScenes，顺序与原名照搬）。 */
 enum class BackdropStyle(val label: String) {
-    STATIC("静态"), SMOKE("烟雾"), SILK("丝绸")
+    STATIC("静态"),
+    FOG("烟雾"),
+    SILK("丝绸"),
+    BOKEH("光斑"),
+    AURORA("极光"),
+    STARS("星空"),
+    DEEP("深海"),
+    RIPPLE("波纹"),
+    MOON("月夜"),
 }
 
 /** 整个 App 的轻量状态（单进程单窗口，不引 ViewModel）。 */

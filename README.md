@@ -1,14 +1,24 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.1.0
+**作者：白菜不是Cabbage** · v1.2.0
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
-Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌。
+Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，并把原项目的播放页背景着色器
+（`backdrop*.go`）逐行翻译成 AGSL 跑在 Android RuntimeShader 上。
 
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.2.0 新增
+
+- 播放页背景：原版 8 个动态背景场景（烟雾 / 丝绸 / 光斑 / 极光 / 星空 / 深海 / 波纹 / 月夜）+ 静态，
+  直接移植 Cloudy 的 GLSL 着色器（`Shaders.kt` 为逐行 AGSL 翻译，`Backdrop.kt` 是驱动）
+- 正在播放页两套布局：竖屏手机播放器（大封面 / 歌名 / 逐字歌词 / 进度 / 控制），
+  横屏宽窗（左封面 + 右歌词）；横屏导航改左侧栏
+- 动效铺满全 App：页面切换滑入、底部导航滑块、迷你播放条进出、播放页展开、分段控件变色、
+  封面淡入等（见下表）
 
 ## 打赏
 
@@ -27,12 +37,14 @@ CloudyAndroid/
 │   ├── AppState.kt        根状态：tab / 深色 / 动效档位 / 背景风格 / themeReveal 起点
 │   ├── MainActivity.kt    Activity + 正在播放页覆盖层
 │   └── ui/
-│       ├── AppRoot.kt     CloudyApp：主题、页面、迷你播放条、底部导航
+│       ├── AppRoot.kt     CloudyApp：主题、页面切换（AnimatedContent 滑入）、底部/侧边导航、迷你播放条
 │       ├── Reveal.kt      themeReveal：换主题从控件处圆形扩散（theme_reveal.go）
 │       ├── HomeScreen.kt  可以翻页的台历（ui_deck.go）：rotationX 绕顶部活页翻起
-│       ├── NowPlayingScreen.kt 正在播放页：封面取色背景（backdrop）、逐字歌词（lyric_sweep）
+│       ├── NowPlayingScreen.kt 正在播放页：竖屏手机布局 + 横屏宽窗布局
+│       ├── Backdrop.kt    播放页动态背景：8 场景调度、统一变量、场景配色（sceneColors/silkColors/poolColors）
+│       ├── Shaders.kt     Cloudy backdrop*.go 的 AGSL 逐行翻译（10 个 RuntimeShader）
 │       ├── SearchScreen.kt 搜索
-│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、背景风格、打赏入口
+│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、9 种背景、打赏入口
 │       ├── DonateScreen.kt 打赏页：深紫渐变 + 游走光晕 + 支付宝/微信二维码卡片
 │       ├── Components.kt  pressPose 按压回弹、胶囊按钮
 │       ├── Cover.kt       封面图加载（内存缓存 + 降采样）
@@ -54,8 +66,14 @@ CloudyAndroid/
 | 分段控件滑块 | `lensSlide` 340ms | `SegmentedControl` | 340（常量已布） |
 | 换主题圆形扩散 | `themeReveal` 460ms，`grow = 1-(1-t)^3`，`revealFade` 180ms | `Reveal.kt` `ThemeRevealHost` | 460 / 180，同曲线 |
 | 台历翻页 | `ui_deck.go` 绕顶部活页孔翻起 | `HomeScreen.kt` rotationX + cameraDistance | 绕上边 |
-| 播放页背景 | `backdrop.go` 从封面取色铺满 | `NowPlayingScreen.kt` `BackdropCanvas` | 封面取色 |
+| 播放页背景 | `backdrop.go` / `backdrop_scenes.go` / `backdrop_silk.go` / `backdrop_moon.go` / `backdrop_pool.go` | `Shaders.kt`（AGSL 逐行翻译）+ `Backdrop.kt` | 8 场景，同算式同常量 |
 | 逐字歌词 | `lyric_sweep.go` 唱到哪亮到哪 | `SweepLyricLine` 按字数进度点亮 | — |
+| 页面切换 | `pageMotion`：新页从侧边滑入 34、无 Exit | `PageHost` AnimatedContent：slideInHorizontally | 340ms，无 Exit |
+| 导航滑块 | `lensSlide` 340ms | `BottomNav` 胶囊滑块 `animateDpAsState(tween(340))` | 340 |
+| 播放页展开 | `npOpening` 580ms / `npClosing` 500ms，从播放条长出来 | `AnimatedVisibility` fade+scale+slide | 580 / 500 |
+| 分段控件 | 选中胶囊变色（lensSlide 340） | `SegmentedControl` animateColorAsState | 170 |
+| 迷你播放条 | `npFold` 折叠 / 展开 | `AnimatedVisibility` slideInVertically + fade | 280 / 120 |
+| 封面加载 | `loadedIn` 内容淡入 | `CoverImageFade` | 240 |
 
 三个动效档位也照原样：`motionOff`（不动）/ `motionLite`（只淡入淡出）/ `motionFull`（全动效），
 设置页的「动效」分段可以直接切。
@@ -64,9 +82,9 @@ CloudyAndroid/
 
 - 首页台历：每日推荐（`/api/personalized/newsong`）、新歌榜、热歌榜、飙升榜；点右侧书签或上拉翻页
 - 搜索：`/api/cloudsearch/pc`，结果带封面、歌手、专辑、时长
-- 正在播放页：封面 + 从封面取色的背景 + 逐字歌词 + 进度条（点击可跳）+ 播放/上一首/下一首
-- 迷你播放条 + 底部导航（首页/搜索/设置）
-- 设置：深色模式切换（带圆形扩散）、动效三档、背景三种（静态 / 烟雾 / 丝绸）、打赏作者入口
+- 正在播放页：竖屏手机布局 / 横屏宽窗布局 + Cloudy 动态背景 8 场景 + 逐字歌词 + 进度条（点击可跳）+ 播放/上一首/下一首
+- 迷你播放条 + 底部导航（首页/搜索/设置），横屏改左侧栏
+- 设置：深色模式切换（带圆形扩散）、动效三档、播放页背景 9 种（静态 · 烟雾 · 丝绸 · 光斑 · 极光 · 星空 · 深海 · 波纹 · 月夜）、打赏作者入口
 - 打赏作者：设置 → 打赏作者，支付宝 / 微信收款码（已隐去原图头像），优雅渐变背景
 - 异步封面加载（内存缓存、512 边降采样）
 
