@@ -2,6 +2,7 @@ package com.cloudy.music.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -302,7 +304,7 @@ private fun CarPlaylistRail(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier.background(Color(0x66000000)),
+        modifier, // 不再铺黑色蒙版/底板：歌单条直接透出动态背景
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
@@ -314,21 +316,22 @@ private fun CarPlaylistRail(
             items(lists.size) { i ->
                 val pl = lists[i]
                 val chosen = selectedId == pl.id
+                val thumb by animateDpAsState(
+                    targetValue = if (chosen) 54.dp else 46.dp,
+                    animationSpec = tween(MotionTokens.HOVER, easing = MotionTokens.ease),
+                    label = "railThumb",
+                )
                 Box(
-                    Modifier.size(58.dp).clip(RoundedCornerShape(15.dp))
-                        .then(
-                            if (chosen) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(15.dp))
-                                .padding(3.dp)
-                            else Modifier
-                        )
+                    Modifier.size(60.dp)
+                        .graphicsLayer { alpha = if (chosen) 1f else 0.62f }
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPick(pl) },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (pl.cover.isNotBlank()) {
-                        CoverImage(pl.cover, 48.dp, 12)
+                        CoverImage(pl.cover, thumb, 13)
                     } else {
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.size(thumb).clip(RoundedCornerShape(13.dp))
                                 .background(Color.White.copy(alpha = 0.08f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -353,9 +356,9 @@ private fun CarSongPanel(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier.padding(top = 10.dp, bottom = 10.dp)
-            .clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
-            .background(Color(0xD90F1014)),
+        modifier.padding(top = 18.dp, bottom = 18.dp, end = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xB3101115)),
     ) {
         Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

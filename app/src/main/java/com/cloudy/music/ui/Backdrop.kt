@@ -1,12 +1,16 @@
 package com.cloudy.music.ui
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,11 +19,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.cloudy.music.BackdropStyle
+import com.cloudy.music.MotionLevel
+import com.cloudy.music.UI
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.ceil
+
+/** 设备是否属于低性能车机/低内存机：低内存模式或总内存 ≤ 4GB。 */
+private object DeviceTier {
+    private var queried = false
+    private var low = false
+
+    fun isLowEnd(ctx: Context): Boolean {
+        if (queried) return low
+        queried = true
+        low = try {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            if (am.isLowRamDevice) true else {
+                val mi = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(mi)
+                mi.totalMem <= 4L * 1024 * 1024 * 1024
+            }
+        } catch (_: Exception) { false }
+        return low
+    }
+}
 
 /**
  * 播放页背景：Cloudy 的「动态背景」着色器（internal/app/backdrop*.go）的安卓移植。
@@ -32,22 +67,57 @@ import com.cloudy.music.BackdropStyle
  */
 @Composable
 fun Backdrop(style: BackdropStyle, tint: Color, playing: Boolean) {
-    // 漂移时间：播着才走，暂停就停在原地（Cloudy: "Paused, the fog glides to a stop"）。
+    val ctx = LocalContext.current
+    val lowEnd = remember { DeviceTier.isLowEnd(ctx) }
+    val motionOff = UI.motion == MotionLevel.OFF
+    val useShader = style != BackdropStyle.STATIC && Build.VERSION.SDK_INT >= 33 && !motionOff
+
+    // 性能：不是每个 vsync 都重绘整张 2640×1080 着色器。
+    // 低端车机 20fps、普通设备 30fps；暂停/动效关时完全不跑帧循环。
+    val fps = when {
+        lowEnd -> 24
+        UI.motion == MotionLevel.LITE -> 30
+        else -> 60
+    }
     var drift by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing) {
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            if (playing) drift += (now - last) / 1_000_000_000f
-            last = now
+    LaunchedEffect(playing, useShader, fps) {
+        if (!playing || !useShader) return@LaunchedEffect
+        // 用 delay 定时更新，而不是每个 vsync 都 withFrameNanos：
+        // 不拖住 Recomposer 的帧循环，手指滑动/按钮动画仍可按屏幕刷新率走 120fps。
+        val intervalMs = (1000L / fps).coerceAtLeast(8L)
+        val step = intervalMs / 1000f
+        while (isActive) {
+            delay(intervalMs)
+            drift += step
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
-        if (style == BackdropStyle.STATIC || Build.VERSION.SDK_INT < 33) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)).clipToBounds()) {
+        if (!useShader) {
             StaticBackdrop(tint)
         } else {
-            ShaderBackdrop(style, tint, drift)
+            // 把 AGSL 画在一张小得多的离屏层里（长边约 480px；低端机 320px），再整体放大铺满。
+            // 背景是抽象流体，低分辨率放大后肉眼几乎看不出差别，但片元数少 20~40 倍。
+            val density = LocalDensity.current
+            val wPx = with(density) { maxWidth.toPx() }
+            val hPx = with(density) { maxHeight.toPx() }
+            val target = when {
+                lowEnd -> 320f
+                UI.motion == MotionLevel.LITE -> 360f
+                else -> 480f
+            }
+            val factor = maxOf(1f, ceil(maxOf(wPx, hPx) / target))
+            Box(
+                Modifier.requiredSize(maxWidth / factor, maxHeight / factor)
+                    .graphicsLayer {
+                        scaleX = factor
+                        scaleY = factor
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+            ) {
+                ShaderBackdrop(style, tint, drift)
+            }
         }
     }
 }
