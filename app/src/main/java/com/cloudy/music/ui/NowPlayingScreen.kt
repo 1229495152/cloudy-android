@@ -45,12 +45,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * 正在播放页 —— Cloudy 的 ui_nowplaying.go / ui_nowplaying_portrait.go：
@@ -112,6 +114,15 @@ private fun NowPlayingPortrait(
     // 不要在 composition 里读 progress.value：动画值只在 graphicsLayer / draw 阶段读取，
     // 这样展开收起 520ms 内整页不重组，只有绘制层在变。
     val open: () -> Float = { progress.value }
+    // 飞行副本与静态元素在两端交接：0→1 起步、1→0 收尾各用 3.5% 行程交叉淡入淡出。
+    // 整页（背景/静态内容）在最后 3% 淡出到下面的真实迷你条，避免端点跳变。
+    fun smooth01(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val flightWeight: () -> Float = {
+        val p = progress.value
+        smooth01(p / 0.035f) * smooth01((1f - p) / 0.035f)
+    }
+    val staticWeight: () -> Float = { 1f - flightWeight() }
+    val pageWeight: () -> Float = { smooth01(progress.value / 0.03f) }
     val scope = rememberCoroutineScope()
     val liked = t.id in Account.likedIds
 
@@ -146,30 +157,7 @@ private fun NowPlayingPortrait(
     val bar = MiniGeom.bar
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .drawWithContent {
-                // Cloudy nowPlayingLayer：整页内容保持最终尺寸不动，只用从迷你条圆角矩形
-                // 生长到全屏的揭示窗口裁切它；不缩放、不拉伸任何内容。
-                val p = open().coerceIn(0f, 1f)
-                val b = bar
-                val cw = this@drawWithContent.size.width
-                val ch = this@drawWithContent.size.height
-                if (b != null && p < 1f && cw > 0f && ch > 0f) {
-                    val q = 1f - p
-                    val l = b.left * q
-                    val t = b.top * q
-                    val r = cw * p + b.right * q
-                    val bt = ch * p + b.bottom * q
-                    val rad = 20.dp.toPx() * q
-                    val rect = Rect(l, t, r.coerceAtLeast(l + 0.01f), bt.coerceAtLeast(t + 0.01f))
-                    val path = Path().apply {
-                        addRoundRect(RoundRect(rect, CornerRadius(rad, rad)))
-                    }
-                    clipPath(path) { this@drawWithContent.drawContent() }
-                } else {
-                    this@drawWithContent.drawContent()
-                }
-            },
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
         // 按屏幕高度自适应：长屏（如 20:9 / 21:9）减小封面占比、给歌词更多空间；
         // 普通比例 / 平板保持封面大一些。整块中部仍可上下滑动。
@@ -185,6 +173,33 @@ private fun NowPlayingPortrait(
         val scroll = rememberScrollState()
         val density = LocalDensity.current
 
+        // 整页层：内容保持最终尺寸不动，用从迷你条圆角矩形生长到全屏的揭示窗口裁切。
+        // 首尾 3% 整页层淡出，真实迷你条从下面接管，避免端点跳变。
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = pageWeight() }
+                .drawWithContent {
+                    val p = open().coerceIn(0f, 1f)
+                    val b = bar
+                    val cw = this@drawWithContent.size.width
+                    val ch = this@drawWithContent.size.height
+                    if (b != null && p < 1f && cw > 0f && ch > 0f) {
+                        val q = 1f - p
+                        val l = b.left * q
+                        val t = b.top * q
+                        val r = cw * p + b.right * q
+                        val bt = ch * p + b.bottom * q
+                        val rad = 20.dp.toPx() * q
+                        val rect = Rect(l, t, r.coerceAtLeast(l + 0.01f), bt.coerceAtLeast(t + 0.01f))
+                        val path = Path().apply {
+                            addRoundRect(RoundRect(rect, CornerRadius(rad, rad)))
+                        }
+                        clipPath(path) { this@drawWithContent.drawContent() }
+                    } else {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+        ) {
         // 背景保持全尺寸（不缩放、不拉伸）
         Backdrop(UI.backdrop, tint, Player.playing)
 
@@ -237,10 +252,10 @@ private fun NowPlayingPortrait(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
                 Spacer(Modifier.height(2.dp))
 
-                // 封面（比之前缩小一档），展开时从迷你播放条的封面位置平滑移上来
+                // 封面静态占位（测量最终位置）；飞行时由外层 flight 副本接管
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
-                        Box(Modifier.fromMini(MiniGeom.cover, coverFinal, open)) {
+                        Box(Modifier.graphicsLayer { alpha = staticWeight() }) {
                             CoverImageFade(t.cover, coverSize, Corners.pane)
                         }
                     }
@@ -255,7 +270,7 @@ private fun NowPlayingPortrait(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Column(
-                            Modifier.fromMini(MiniGeom.title, titleFinal, open),
+                            Modifier.graphicsLayer { alpha = staticWeight() },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
@@ -272,7 +287,7 @@ private fun NowPlayingPortrait(
                     Modifier.fillMaxWidth().height(lyricsH).onGloballyPositioned { lyricsFinal = it.boundsInRoot() },
                 ) {
                     Box(
-                        Modifier.fromMini(MiniGeom.lyric, lyricsFinal, open, minScale = 0.35f, startAlpha = 0.25f),
+                        Modifier.graphicsLayer { alpha = staticWeight() },
                     ) {
                         CenteredLyrics(
                             Modifier.fillMaxSize().padding(vertical = 6.dp),
@@ -321,7 +336,7 @@ private fun NowPlayingPortrait(
                 Box(Modifier.onGloballyPositioned { playFinal = it.boundsInRoot() }) {
                     Box(
                         Modifier.size(playSize)
-                            .fromMini(MiniGeom.play, playFinal, open, minScale = 0.3f)
+                            .graphicsLayer { alpha = staticWeight() }
                             .clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
                             .clickable { Player.toggle() },
                         contentAlignment = Alignment.Center,
@@ -346,6 +361,104 @@ private fun NowPlayingPortrait(
                     Label(mode.label, 9, FontWeight.Medium, Color.White.copy(alpha = 0.62f), maxLines = 1)
                 }
             }
+        }
+        } // 整页层结束
+
+        /* ---------------- 飞行层：在滚动裁剪和揭示窗口之外绘制 ----------------
+         * 封面 / 歌名+歌手 / 歌词 / 播放键 从详情页最终位置平滑飞回迷你播放条（或反向）。
+         * 之前这些元素画在 verticalScroll 里面，飞向底部迷你条时会被滚动视口裁掉，
+         * 看起来像“缩进迷你条后忽然闪出来”；这里提到根层后不再被滚动区裁剪。 */
+        val cf = coverFinal
+        val tf = titleFinal
+        val lf = lyricsFinal
+        val pf = playFinal
+        if (cf != null) {
+            Box(
+                Modifier.offset { IntOffset(cf.left.roundToInt(), cf.top.roundToInt()) }
+                    .size(with(density) { cf.width.toDp() }, with(density) { cf.height.toDp() })
+                    .graphicsLayer { alpha = flightWeight() },
+            ) {
+                Box(Modifier.fillMaxSize().fromMini(MiniGeom.cover, cf, open)) {
+                    CoverImageFade(t.cover, coverSize, Corners.pane)
+                }
+            }
+        }
+        if (tf != null) {
+            Box(
+                Modifier.offset { IntOffset(tf.left.roundToInt(), tf.top.roundToInt()) }
+                    .size(with(density) { tf.width.toDp() }, with(density) { tf.height.toDp() })
+                    .graphicsLayer { alpha = flightWeight() },
+            ) {
+                Column(
+                    Modifier.fillMaxSize().fromMini(MiniGeom.title, tf, open),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
+                    Spacer(Modifier.height(2.dp))
+                    Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                }
+            }
+        }
+        if (lf != null) {
+            Box(
+                Modifier.offset { IntOffset(lf.left.roundToInt(), lf.top.roundToInt()) }
+                    .size(with(density) { lf.width.toDp() }, with(density) { lf.height.toDp() })
+                    .graphicsLayer { alpha = flightWeight() },
+            ) {
+                Box(
+                    Modifier.fillMaxSize().fromMini(MiniGeom.lyric, lf, open, minScale = 0.35f, startAlpha = 0.25f),
+                ) {
+                    LyricsFlightPreview()
+                }
+            }
+        }
+        if (pf != null) {
+            Box(
+                Modifier.offset { IntOffset(pf.left.roundToInt(), pf.top.roundToInt()) }
+                    .size(with(density) { pf.width.toDp() }, with(density) { pf.height.toDp() })
+                    .graphicsLayer { alpha = flightWeight() },
+            ) {
+                Box(
+                    Modifier.fillMaxSize().fromMini(MiniGeom.play, pf, open, minScale = 0.3f)
+                        .clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停",
+                        tint = Color.White, modifier = Modifier.size(playSize * 0.52f))
+                }
+            }
+        }
+    }
+}
+
+/** 飞行用的轻量歌词快照（不做扫光，避免和整页歌词同时跑两套逐帧循环）。 */
+@Composable
+private fun LyricsFlightPreview() {
+    val lyric = Player.lyric ?: return
+    val lines = lyric.lines
+    if (lines.isEmpty()) return
+    val idx by remember(lyric) {
+        derivedStateOf { lyric.indexAt(Player.positionMs) }
+    }
+    val prev = lines.getOrNull(idx - 1)?.text
+    val cur = lines.getOrNull(idx)?.text
+    val next = lines.getOrNull(idx + 1)?.text
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (prev != null) {
+            Label(prev, 14, FontWeight.Bold, Color.White.copy(alpha = 0.42f), maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+        }
+        if (cur != null) {
+            Label(cur, 22, FontWeight.Bold, Color.White, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+        }
+        if (next != null) {
+            Label(next, 14, FontWeight.Bold, Color.White.copy(alpha = 0.42f), maxLines = 1)
         }
     }
 }
