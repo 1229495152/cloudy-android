@@ -1,0 +1,98 @@
+# Cloudy 安卓版（CloudyAndroid）
+
+按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
+重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
+Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌。
+
+> 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
+> 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
+> 音乐版权归各权利人所有。
+
+## 目录
+
+```
+CloudyAndroid/
+├── app/src/main/java/com/cloudy/music/
+│   ├── Motion.kt          动效令牌（对应 internal/app/ui_expand.go、motion_kit.go）
+│   ├── Theme.kt           Cloudy 的深浅两套调色板（对应 ui_kit.go paletteFor）与圆角规则
+│   ├── NetEase.kt         网易云公开接口：搜索 / 每日新歌 / 排行榜 / 歌单 / 歌词 / 播放地址
+│   ├── Player.kt          MediaPlayer 流式播放 + 进度 + 歌词对时
+│   ├── AppState.kt        根状态：tab / 深色 / 动效档位 / 背景风格 / themeReveal 起点
+│   ├── MainActivity.kt    Activity + 正在播放页覆盖层
+│   └── ui/
+│       ├── AppRoot.kt     CloudyApp：主题、页面、迷你播放条、底部导航
+│       ├── Reveal.kt      themeReveal：换主题从控件处圆形扩散（theme_reveal.go）
+│       ├── HomeScreen.kt  可以翻页的台历（ui_deck.go）：rotationX 绕顶部活页翻起
+│       ├── NowPlayingScreen.kt 正在播放页：封面取色背景（backdrop）、逐字歌词（lyric_sweep）
+│       ├── SearchScreen.kt 搜索
+│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、背景风格
+│       ├── Components.kt  pressPose 按压回弹、胶囊按钮
+│       ├── Cover.kt       封面图加载（内存缓存 + 降采样）
+│       └── CoverColors.kt 从封面取色
+└── app/build.gradle.kts   AGP 9.1.1 / Kotlin 2.3.21 / Compose BOM 2026.08.00 / minSdk 31
+```
+
+## 从 Cloudy 源码搬过来的动效（逐项对应）
+
+| 动效 | 原项目（Go） | 安卓实现 | 取值 |
+|---|---|---|---|
+| 动效曲线 | `motionEase = CubicBezier(0.22, 0.8, 0.24, 1)` | `MotionTokens.ease` | 同值 |
+| hover 变色 | `motionHover = 150ms` | `MotionTokens.HOVER` | 150 |
+| 按下去回弹 | `pressPose(el, scale)` 0.88/0.96/0.97/0.99 | `rememberPressScale` / `PressableCapsule` | 0.96 胶囊、0.99 行 |
+| 面板出现 | `motionPane = 280ms` | `MotionTokens.PANE` | 280 |
+| 页面切换 | `motionPage = 340ms` | `MotionTokens.PAGE` | 340 |
+| 离开 | `motionLeave = 120ms` | `MotionTokens.LEAVE` | 120 |
+| 生长/关回 | `growOpen` 360ms bounce 0.12 / `growClose` 260ms | `MotionTokens.GROW_OPEN/CLOSE` | 360/260 |
+| 分段控件滑块 | `lensSlide` 340ms | `SegmentedControl` | 340（常量已布） |
+| 换主题圆形扩散 | `themeReveal` 460ms，`grow = 1-(1-t)^3`，`revealFade` 180ms | `Reveal.kt` `ThemeRevealHost` | 460 / 180，同曲线 |
+| 台历翻页 | `ui_deck.go` 绕顶部活页孔翻起 | `HomeScreen.kt` rotationX + cameraDistance | 绕上边 |
+| 播放页背景 | `backdrop.go` 从封面取色铺满 | `NowPlayingScreen.kt` `BackdropCanvas` | 封面取色 |
+| 逐字歌词 | `lyric_sweep.go` 唱到哪亮到哪 | `SweepLyricLine` 按字数进度点亮 | — |
+
+三个动效档位也照原样：`motionOff`（不动）/ `motionLite`（只淡入淡出）/ `motionFull`（全动效），
+设置页的「动效」分段可以直接切。
+
+## 核心功能（已实现，可联网实测）
+
+- 首页台历：每日推荐（`/api/personalized/newsong`）、新歌榜、热歌榜、飙升榜；点右侧书签或上拉翻页
+- 搜索：`/api/cloudsearch/pc`，结果带封面、歌手、专辑、时长
+- 正在播放页：封面 + 从封面取色的背景 + 逐字歌词 + 进度条（点击可跳）+ 播放/上一首/下一首
+- 迷你播放条 + 底部导航（首页/搜索/设置）
+- 设置：深色模式切换（带圆形扩散）、动效三档、背景三种（静态 / 烟雾 / 丝绸）
+- 异步封面加载（内存缓存、512 边降采样）
+
+## 没做的（原项目桌面端特有）
+
+- 登录/私人歌单、云盘、下载、本地音乐、播客、听歌识曲、音效/均衡器、桌面歌词、迷你窗口、
+  插件系统、AI 设置等——这些依赖账号与桌面平台能力，本安卓版不做
+- 原项目的 Go 自绘控件库 MyGo 无法直接用于 Android，界面用 Compose 重写
+
+## 构建
+
+环境：JDK 17+、Android SDK（compileSdk 37 / build-tools 37.0.0）、Gradle 9.3.1（仓库自带 wrapper）。
+
+```bash
+# 1) 在根目录新建 local.properties，写你的 SDK 路径
+#    sdk.dir=/path/to/Android/sdk
+# 2) 构建
+./gradlew :app:assembleDebug
+# 产物：app/build/outputs/apk/debug/app-debug.apk
+```
+
+`local.properties` 是机器相关文件，已在 `.gitignore` 里，不要提交。
+`gradle/gradle-daemon-jvm.properties` 会让 Gradle 自动取 JDK 25 跑构建；本机没有的话
+删掉这个文件、用自己装的 JDK 17+ 也能编（AGP 9.1.1 要求 JDK 17+）。
+
+## 许可
+
+AGPL-3.0（同 Cloudy 原仓库）。见仓库根 `LICENSE`。
+
+本工程是 [nya-owo/cloudy](https://github.com/nya-owo/cloudy) 的非官方衍生作品：
+- 原项目：Copyright © nya-owo，AGPL-3.0
+- 本工程：基于原项目的界面设计、动效令牌与交互逻辑改写，同样以 AGPL-3.0 发布
+- 图标：原仓库 `resources/icon.png`（AGPL-3.0）
+- 未使用任何原项目的 Go 代码（仅按其设计重写成 Kotlin）
+
+按 AGPL-3.0 第 5 条：发布时须保留版权声明与许可证文本、注明修改、并同样以 AGPL-3.0
+公开完整源码（含对源码的修改）。通过网络提供服务时，还须向用户提供获取源码的方式。
+本工程与网易云音乐官方无关，音乐版权归各权利人所有。
