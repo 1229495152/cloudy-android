@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cloudy.music.BackdropStyle
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
@@ -34,7 +35,7 @@ fun SettingsScreen() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 100.dp, start = 16.dp, end = 16.dp)) {
-        Label("设置", 30, FontWeight.ExtraBold)
+        Label("设置", 30, FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
         Spacer(Modifier.height(12.dp))
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane)) {
@@ -109,7 +110,7 @@ fun SettingsScreen() {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v1.4.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v1.4.1 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

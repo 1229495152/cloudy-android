@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.Account
+import com.cloudy.music.CloudySans
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
 import com.cloudy.music.NetEase
@@ -143,7 +144,7 @@ fun LoginDialog(onClose: () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(Corners.card.dp)).background(p.hover).padding(10.dp)) {
                     BasicTextField(
                         value = cookieText, onValueChange = { cookieText = it },
-                        textStyle = TextStyle(color = p.text, fontSize = 12.sp), cursorBrush = SolidColor(p.accent),
+                        textStyle = TextStyle(color = p.text, fontSize = 12.sp, fontFamily = CloudySans), cursorBrush = SolidColor(p.accent),
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (cookieText.isEmpty()) Label("MUSIC_U=… 或整段 Cookie", 12, color = p.faint)

@@ -149,7 +149,7 @@ fun CarModeScreen() {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val lyricWidth = (maxWidth * 0.38f).coerceIn(220.dp, 460.dp)
                 val centerWidth = (maxWidth - lyricWidth - 32.dp).coerceAtLeast(150.dp)
-                val coverSize: Dp = minOf(maxHeight - 132.dp, centerWidth - 24.dp, 470.dp).coerceAtLeast(120.dp)
+                val coverSize: Dp = minOf(maxHeight - 150.dp, centerWidth - 24.dp, 500.dp).coerceAtLeast(120.dp)
                 Row(
                     Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp, start = 12.dp, end = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -162,26 +162,30 @@ fun CarModeScreen() {
                     ) {
                         if (track != null) {
                             CoverImageFade(track.cover, coverSize, Corners.pane)
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(18.dp))
                             Text(
                                 text = track.name,
                                 color = Color.White,
-                                fontSize = 21.sp,
+                                fontSize = 26.sp,
+                                lineHeight = 31.sp,
                                 fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.8).sp,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                modifier = Modifier.width(coverSize + 36.dp).padding(horizontal = 6.dp),
                             )
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = track.artists,
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.64f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = (-0.1).sp,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                modifier = Modifier.width(coverSize + 36.dp).padding(horizontal = 6.dp),
                             )
                         } else {
                             Box(
@@ -212,7 +216,7 @@ fun CarModeScreen() {
                         if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0))
                     }
                     Box(Modifier.width(lyricWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        LyricsView(lineIdx, listState, Modifier.fillMaxSize(), big = 26)
+                        LyricsView(lineIdx, listState, Modifier.fillMaxSize(), big = 30)
                     }
                 }
             }
@@ -272,7 +276,8 @@ private fun CarPlaylistPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (Account.profile != null) "我的歌单" else "推荐歌单",
-                            color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.4).sp,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
@@ -287,31 +292,33 @@ private fun CarPlaylistPanel(
                         items(lists.size) { i ->
                             val pl = lists[i]
                             Row(
-                                Modifier.fillMaxWidth().height(64.dp)
+                                Modifier.fillMaxWidth().height(68.dp)
                                     .clip(RoundedCornerShape(Corners.card.dp))
                                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onList(pl) }
                                     .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (pl.cover.isNotBlank()) {
-                                    CoverImage(pl.cover, 46.dp, Corners.small)
+                                    CoverImage(pl.cover, 48.dp, Corners.small)
                                 } else {
                                     Box(
-                                        Modifier.size(46.dp).clip(RoundedCornerShape(Corners.small.dp))
+                                        Modifier.size(48.dp).clip(RoundedCornerShape(Corners.small.dp))
                                             .background(Color.White.copy(alpha = 0.08f)),
                                         contentAlignment = Alignment.Center,
                                     ) { Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.5f)) }
                                 }
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        pl.name, color = Color.White, fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        pl.name, color = Color.White, fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(Modifier.height(2.dp))
+                                    Spacer(Modifier.height(3.dp))
                                     Text(
                                         if (pl.count > 0) "${pl.count} 首" else "点击查看",
                                         color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
                                     )
                                 }
                                 Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp))
@@ -339,13 +346,14 @@ private fun CarPlaylistPanel(
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                selected?.name ?: "歌单", color = Color.White, fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                selected?.name ?: "歌单", color = Color.White, fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 if (loading) "加载中…" else "${songs.size} 首",
-                                color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, fontWeight = FontWeight.Medium,
                             )
                         }
                         Icon(
@@ -379,13 +387,15 @@ private fun CarPlaylistPanel(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             t.name, color = if (nowPlaying) Color(0xFFFF6B70) else Color.White,
-                                            fontSize = 13.sp, fontWeight = if (nowPlaying) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 14.sp, fontWeight = if (nowPlaying) FontWeight.Bold else FontWeight.SemiBold,
+                                            letterSpacing = (-0.2).sp,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                         Spacer(Modifier.height(1.dp))
                                         Text(
                                             t.artists, color = Color.White.copy(alpha = 0.45f),
-                                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     if (nowPlaying) {

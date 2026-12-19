@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloudy.music.CloudySans
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
 import com.cloudy.music.MotionLevel
@@ -121,7 +122,7 @@ fun HomeSearchWidget() {
                     value = SearchState.query,
                     onValueChange = { SearchState.query = it; if (it.isEmpty()) SearchState.submitted = false },
                     singleLine = true,
-                    textStyle = TextStyle(color = p.text, fontSize = 14.sp),
+                    textStyle = TextStyle(color = p.text, fontSize = 14.sp, fontFamily = CloudySans),
                     cursorBrush = SolidColor(p.accent),
                     modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 )

@@ -14,7 +14,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -41,6 +43,9 @@ private fun Root() {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
+        CompositionLocalProvider(
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
+        ) {
         CloudyApp()
 
         // 正在播放页：从底部的迷你播放条往上「长」出来（Cloudy nowPlayingLayer 的 580ms），
@@ -76,5 +81,6 @@ private fun Root() {
         // 歌单 / 我喜欢的音乐 曲目页
         val pref = UI.playlistOpen
         if (pref != null && !landscape) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
+        }
     }
 }

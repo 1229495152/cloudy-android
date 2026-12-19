@@ -1,5 +1,6 @@
 package com.cloudy.music.ui
 
+import com.cloudy.music.CloudySans
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -71,11 +73,14 @@ fun Label(
     color: androidx.compose.ui.graphics.Color = LocalCloudyPalette.current.text,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
 ) {
     Text(
         text = text,
         fontSize = size.sp,
         fontWeight = weight,
+        fontFamily = CloudySans,
+        letterSpacing = letterSpacing,
         color = color,
         modifier = modifier,
         maxLines = maxLines,

@@ -1,4 +1,4 @@
-package com.cloudy.music.ui
+﻿package com.cloudy.music.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cloudy.music.Account
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
@@ -37,7 +38,7 @@ fun MineScreen() {
     val profile = Account.profile
 
     Column(Modifier.fillMaxSize().padding(top = 42.dp, bottom = 84.dp, start = 16.dp, end = 16.dp)) {
-        Label("我的", 30, FontWeight.ExtraBold)
+        Label("我的", 30, FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
         Spacer(Modifier.height(12.dp))
 
         if (profile == null) {

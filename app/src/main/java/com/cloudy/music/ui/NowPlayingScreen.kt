@@ -88,9 +88,9 @@ private fun NowPlayingPortrait(t: Track, tint: Color, onClose: () -> Unit) {
             // 歌名 / 歌手
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Label(t.name, 26, FontWeight.ExtraBold, Color.White)
+                    Label(t.name, 26, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.5).sp)
                     Spacer(Modifier.height(2.dp))
-                    Label(t.artists, 14, color = Color.White.copy(alpha = 0.62f))
+                    Label(t.artists, 14, FontWeight.Medium, color = Color.White.copy(alpha = 0.62f))
                 }
                 Icon(Icons.Rounded.FavoriteBorder, "喜欢", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
             }
@@ -223,7 +223,7 @@ internal fun LyricsView(lineIdx: Int, listState: androidx.compose.foundation.laz
 @Composable
 private fun SweepLyricLine(text: String, active: Boolean, progress: Float, big: Int) {
     if (!active) {
-        Label(text, (big * 0.72f).toInt(), FontWeight.Medium, Color.White.copy(alpha = 0.42f))
+        Label(text, (big * 0.72f).toInt(), FontWeight.Medium, Color.White.copy(alpha = 0.42f), letterSpacing = (-0.1).sp)
         return
     }
     val chars = text.length
@@ -235,7 +235,12 @@ private fun SweepLyricLine(text: String, active: Boolean, progress: Float, big: 
             withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(lit) }
             withStyle(SpanStyle(color = Color.White.copy(alpha = 0.45f))) { append(rest) }
         },
-        style = androidx.compose.ui.text.TextStyle(fontSize = big.sp, lineHeight = (big * 1.45f).sp),
+        style = androidx.compose.ui.text.TextStyle(
+            fontSize = big.sp,
+            lineHeight = (big * 1.45f).sp,
+            fontFamily = CloudySans,
+            letterSpacing = (-0.2).sp,
+        ),
     )
 }
 

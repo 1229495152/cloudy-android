@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.4.0
+**作者：白菜不是Cabbage** · v1.4.1
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,12 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.4.1 新增
+
+- **字体对齐电脑版 Cloudy**：打包 Noto Sans SC 四个字重（Regular / Medium / Bold / ExtraBold），全局替换默认字体（`Fonts.kt` + `LocalTextStyle`），中文、英文、数字都走这套字形
+- 排版加强层级：车载页歌名 26sp ExtraBold（-0.8 字距、两行、与封面同宽）、歌手 14sp Medium、歌词 30sp；歌单标题 21sp ExtraBold、歌单名 15sp SemiBold；首页/我的/设置页标题收紧字距，播放页标题同步收紧
+- 搜索框、登录 Cookie 输入框也切到同一字体
 
 ## v1.4.0 新增
 
@@ -45,6 +51,7 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 CloudyAndroid/
 ├── app/src/main/java/com/cloudy/music/
 │   ├── Motion.kt          动效令牌（对应 internal/app/ui_expand.go、motion_kit.go）
+│   ├── Fonts.kt           Cloudy 默认字体族 Noto Sans SC（Regular/Medium/Bold/ExtraBold）
 │   ├── Theme.kt           Cloudy 的深浅两套调色板（对应 ui_kit.go paletteFor）与圆角规则
 │   ├── NetEase.kt         网易云公开接口：搜索 / 每日新歌 / 排行榜 / 歌单 / 歌词 / 播放地址
 │   ├── Player.kt          MediaPlayer 流式播放 + 进度 + 歌词对时
