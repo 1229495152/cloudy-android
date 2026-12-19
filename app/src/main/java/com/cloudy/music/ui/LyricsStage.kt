@@ -188,7 +188,7 @@ private fun SweepLine(
         var lastUpdate = 0L
         while (isActive) {
             withFrameNanos { ns ->
-                if (!UI.orientationAnimating && (lastUpdate == 0L || ns - lastUpdate >= 15_500_000L)) {
+                if (lastUpdate == 0L || ns - lastUpdate >= 15_500_000L) {
                     lastUpdate = ns
                     posState.floatValue = LyricClock.frame(
                         ns, Player.current?.id ?: -1L, Player.positionNow(), true,

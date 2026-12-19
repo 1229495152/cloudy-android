@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.0.2
+**作者：白菜不是Cabbage** · v2.0.3
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,10 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.0.3 新增
+
+- **动态背景恢复原生刷新率**：动效「完整」且非低端机时，`Backdrop` 用 `withFrameNanos` 每个 vsync 推进一步，120Hz 屏就是 120Hz，不再人为限制到 30fps；也不再因横竖屏切换/详情推拉暂停背景。动效「精简」60fps、低端机 30fps，暂停/动效关仍不跑循环。歌词扫光保持 60fps 封顶。
 
 ## v2.0.2 新增
 

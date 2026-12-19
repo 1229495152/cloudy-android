@@ -72,25 +72,30 @@ fun Backdrop(style: BackdropStyle, tint: Color, playing: Boolean) {
     val motionOff = UI.motion == MotionLevel.OFF
     val useShader = style != BackdropStyle.STATIC && Build.VERSION.SDK_INT >= 33 && !motionOff
 
-    // 性能：不是每个 vsync 都重绘整张 2640×1080 着色器。
-    // 低端车机 20fps、普通设备 30fps；暂停/动效关时完全不跑帧循环。
-    // 背景是抽象流体，30fps 足够顺滑；把 GPU 留给歌词扫光、封面位移和页面过渡。
-    val baseFps = when {
-        lowEnd -> 20
-        UI.motion == MotionLevel.LITE -> 24
-        else -> 30
-    }
-    val fps = if (UI.orientationAnimating) 0 else baseFps
+    // 动效「完整」模式：高端设备直接按屏幕原生刷新率（120Hz 屏就跑 120Hz）逐帧更新；
+    // 精简/低端设备才做降频。暂停/动效关时不跑帧循环。
+    val nativeRefresh = UI.motion == MotionLevel.FULL && !lowEnd
+    val loopFps = if (lowEnd) 30 else 60
     var drift by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing, useShader, fps) {
-        if (!playing || !useShader || fps <= 0) return@LaunchedEffect
-        // 用 delay 定时更新，而不是每个 vsync 都 withFrameNanos：
-        // 不拖住 Recomposer 的帧循环，手指滑动/按钮动画仍可按屏幕刷新率走 120fps。
-        val intervalMs = (1000L / fps).coerceAtLeast(8L)
-        val step = intervalMs / 1000f
-        while (isActive) {
-            delay(intervalMs)
-            drift += step
+    LaunchedEffect(playing, useShader, nativeRefresh, loopFps) {
+        if (!playing || !useShader) return@LaunchedEffect
+        if (nativeRefresh) {
+            // 每个 vsync 一帧，不设人为帧率上限，跟随屏幕刷新率
+            var lastNs = 0L
+            while (isActive) {
+                androidx.compose.runtime.withFrameNanos { ns ->
+                    val dt = if (lastNs == 0L) 0f else ((ns - lastNs) / 1_000_000_000f).coerceAtMost(0.05f)
+                    lastNs = ns
+                    drift += dt
+                }
+            }
+        } else {
+            val intervalMs = (1000L / loopFps).coerceAtLeast(8L)
+            val step = intervalMs / 1000f
+            while (isActive) {
+                delay(intervalMs)
+                drift += step
+            }
         }
     }
 
