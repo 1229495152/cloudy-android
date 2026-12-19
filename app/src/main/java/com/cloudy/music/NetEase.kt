@@ -125,6 +125,15 @@ object NetEase {
         )
     }
 
+    /** 私人 FM：网易云 /api/v1/radio/get 返回的旧格式歌曲列表（artists/album/duration）。 */
+    fun fmSongs(): List<Track> {
+        val j = get("/api/v1/radio/get?csrf_token=")
+        val arr = j.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { runCatching { trackFromOld(it) }.getOrNull() }
+        }
+    }
+
     /** 搜索单曲（cloudsearch 各字段最全）。 */
     fun search(keyword: String, limit: Int = 30): List<Track> {
         val q = java.net.URLEncoder.encode(keyword, "UTF-8")

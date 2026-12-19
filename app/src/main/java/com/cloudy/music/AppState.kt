@@ -15,7 +15,7 @@ object MiniGeom {
     var play by mutableStateOf<Rect?>(null)
 }
 
-enum class RootTab { HOME, MINE, SETTINGS }
+enum class RootTab { HOME, FM, MINE }
 
 /** 播放页背景（Cloudy 的 backdrop 场景 backdropScenes，顺序与原名照搬）。 */
 enum class BackdropStyle(val label: String) {
@@ -54,6 +54,8 @@ data class PlaylistRef(val id: Long, val name: String)
 /** 整个 App 的轻量状态（单进程单窗口，不引 ViewModel）。 */
 object UI {
     var tab by mutableStateOf(RootTab.HOME)
+    /** 设置二级页（从「我的」右上角齿轮进入）。 */
+    var settingsOpen by mutableStateOf(false)
     var nowPlayingOpen by mutableStateOf(false)
     var donateOpen by mutableStateOf(false)
     var dark by mutableStateOf(true)

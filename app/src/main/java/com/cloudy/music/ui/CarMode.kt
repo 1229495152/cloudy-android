@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
@@ -168,7 +170,7 @@ fun CarModeScreen() {
         Backdrop(UI.backdrop, tint, Player.playing)
 
         Row(Modifier.fillMaxSize()) {
-            // 最左：纯封面歌单条
+            // 最左：纯封面歌单条（静态，不参与每帧重组）
             CarPlaylistRail(
                 lists = lists,
                 selectedId = if (detailOpen) selected?.id else null,
@@ -176,54 +178,24 @@ fun CarModeScreen() {
                 modifier = Modifier.width(78.dp).fillMaxHeight(),
             )
 
-            // 二级：被点开的歌单（名字 + 里面的歌）。用宽度动画 0↔276dp，
-            // 展开时平滑把右边的封面块推过去，收起时平滑拉回，不重建封面（避免重新加载黑闪）。
-            val detailW by animateDpAsState(
-                targetValue = if (detailOpen && selected != null) 276.dp else 0.dp,
-                animationSpec = tween(MotionTokens.PANE, easing = MotionTokens.ease),
-                label = "carDetailW",
-            )
-            val cur = selected
-            if (cur != null) {
-                Box(Modifier.width(detailW).fillMaxHeight().clipToBounds()) {
-                    CarSongPanel(
-                        list = cur,
-                        songs = songs[cur.id] ?: emptyList(),
-                        loading = songsLoading && songs[cur.id] == null,
-                        onClose = { detailOpen = false },
-                        onPlay = { idx ->
-                            val list = songs[cur.id]
-                            if (list != null && idx in list.indices) {
-                                Player.setQueue(list, idx)
-                                detailOpen = false
-                            }
-                        },
-                        modifier = Modifier.width(276.dp).fillMaxHeight(),
-                    )
-                }
-            }
-
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val coverSize: Dp = minOf(
-                    maxHeight - 190.dp,
-                    300.dp,
-                ).coerceAtLeast(100.dp)
-                Row(
-                    Modifier.fillMaxSize().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // 始终固定的单一结构：封面块 weight(0.45) + 歌词 weight(0.55)。
-                    // 详情面板宽度增长时 content 可用宽度变小，两栏一起连续收缩，
-                    // 封面块被自然推向右边，不会因为条件分支切换而重建/黑闪。
-                    CarCenterBlock(track, coverSize, Modifier.weight(0.45f).fillMaxHeight())
-                    Box(Modifier.weight(0.55f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        CenteredLyrics(
-                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            activeSize = 26, nearSize = 17, farSize = 13,
-                        )
+            // 歌单详情 + 封面/歌词区域。宽度动画封装在 CarStage 内，
+            // 只有 CarStage 子树随动画重组；歌单列表、封面块、歌词都由 Compose 跳过重组。
+            CarStage(
+                detailOpen = detailOpen,
+                selected = selected,
+                songs = songs,
+                songsLoading = songsLoading,
+                track = track,
+                onCloseDetail = { detailOpen = false },
+                onPickSong = { id, idx ->
+                    val list = songs[id]
+                    if (list != null && idx in list.indices) {
+                        Player.setQueue(list, idx)
+                        detailOpen = false
                     }
-                }
-            }
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
 
         // 控制反馈（VIP/版权受限/播放失败）
@@ -236,6 +208,69 @@ fun CarModeScreen() {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(tip, color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------- 横屏内容舞台（动画隔离） */
+
+/**
+ * 歌单详情宽度动画只在这个子组件里读值，避免每帧重组整个 CarModeScreen；
+ * 歌单 LazyColumn、封面块、歌词都尽量保持稳定参数让 Compose 跳过重组。
+ */
+@Composable
+private fun CarStage(
+    detailOpen: Boolean,
+    selected: CarList?,
+    songs: Map<Long, List<Track>>,
+    songsLoading: Boolean,
+    track: Track?,
+    onCloseDetail: () -> Unit,
+    onPickSong: (Long, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val lowEnd = remember { isLowEndDevice(ctx) }
+    val detailW by animateDpAsState(
+        targetValue = if (detailOpen && selected != null) 276.dp else 0.dp,
+        animationSpec = tween(if (lowEnd) 200 else MotionTokens.PANE, easing = MotionTokens.ease),
+        label = "carDetailW",
+    )
+    val cur = selected
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    val coverSize: Dp = minOf(screenH - 190.dp, 300.dp).coerceAtLeast(100.dp)
+    val panelModifier = remember { Modifier.width(276.dp).fillMaxHeight() }
+    val curSongs = cur?.let { songs[it.id] } ?: emptyList()
+    val curLoading = cur != null && songsLoading && songs[cur.id] == null
+    val onPlayStable = remember(cur?.id, onPickSong) { { idx: Int -> if (cur != null) onPickSong(cur.id, idx) } }
+
+    Row(modifier) {
+        if (cur != null) {
+            Box(Modifier.width(detailW).fillMaxHeight().clipToBounds()) {
+                CarSongPanel(
+                    list = cur,
+                    songs = curSongs,
+                    loading = curLoading,
+                    onClose = onCloseDetail,
+                    onPlay = onPlayStable,
+                    modifier = panelModifier,
+                )
+            }
+        }
+        Row(
+            Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val coverModifier = remember { Modifier.weight(0.45f).fillMaxHeight() }
+            val lyricsBoxModifier = remember { Modifier.weight(0.55f).fillMaxHeight() }
+            val lyricsModifier = remember { Modifier.fillMaxSize().padding(horizontal = 10.dp) }
+            CarCenterBlock(track, coverSize, coverModifier)
+            Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
+                CenteredLyrics(
+                    lyricsModifier,
+                    activeSize = 26, nearSize = 17, farSize = 13,
+                )
             }
         }
     }

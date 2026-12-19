@@ -172,6 +172,7 @@ private fun SweepLine(
     // Cloudy paintSweep 思路：一整行只 drawText 一次，Paint 挂 LinearGradient（亮→柔边→暗）；
     // 有 YRC 逐字时间时，边界按“当前字 + 该字内进度”移动，唱到哪个字亮到哪个字。
     val ctx = LocalContext.current
+    val lowEnd = remember(ctx) { isLowEndDevice(ctx) }
     val density = LocalDensity.current
     val typeface = remember(ctx) {
         runCatching { ResourcesCompat.getFont(ctx, R.font.noto_sans_sc_bold) }.getOrNull()
@@ -186,9 +187,10 @@ private fun SweepLine(
         if (!playing) return@LaunchedEffect
         // 与 Cloudy 一样把跟唱高光封顶在约 60fps，120Hz 屏上不浪费一半帧。
         var lastUpdate = 0L
+        val frameStepNs = if (lowEnd) 33_000_000L else 15_500_000L
         while (isActive) {
             withFrameNanos { ns ->
-                if (lastUpdate == 0L || ns - lastUpdate >= 15_500_000L) {
+                if (lastUpdate == 0L || ns - lastUpdate >= frameStepNs) {
                     lastUpdate = ns
                     posState.floatValue = LyricClock.frame(
                         ns, Player.current?.id ?: -1L, Player.positionNow(), true,

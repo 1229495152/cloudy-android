@@ -3,6 +3,7 @@ package com.cloudy.music.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,7 +44,17 @@ fun MineScreen() {
     val profile = Account.profile
 
     Column(Modifier.fillMaxSize().padding(top = 42.dp, bottom = 84.dp, start = 16.dp, end = 16.dp)) {
-        Label("我的", 30, FontWeight.Bold, letterSpacing = (-0.5).sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("我的", 30, FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.weight(1f))
+            Icon(
+                Icons.Rounded.Settings, "设置",
+                tint = p.text,
+                modifier = Modifier.size(28.dp).clip(CircleShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        UI.settingsOpen = true
+                    },
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         if (profile == null) {

@@ -56,6 +56,9 @@ private object DeviceTier {
     }
 }
 
+/** 供其他组件做低端机降级：低内存模式或总内存 ≤ 4GB。 */
+fun isLowEndDevice(ctx: Context): Boolean = DeviceTier.isLowEnd(ctx)
+
 /**
  * 播放页背景：Cloudy 的「动态背景」着色器（internal/app/backdrop*.go）的安卓移植。
  * 原项目用 MyGo 的着色器方言写 GLSL；Shaders.kt 里是逐行翻译过来的 AGSL（Android RuntimeShader，API 33+）。

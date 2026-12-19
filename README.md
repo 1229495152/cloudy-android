@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.0.5
+**作者：白菜不是Cabbage** · v2.1.0
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,16 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.0 新增
+
+- **底部导航改版**：首页 / 私人FM / 我的；设置从底部导航移除，集成到「我的」右上角齿轮，作为独立二级页面（返回键/左上角返回关闭）
+- **私人FM**：新增 `FmScreen` 与 `NetEase.fmSongs()`（`/api/v1/radio/get?csrf_token=`，旧格式 `artists/album/duration` 解析）；登录后加载 3 首推荐，大封面 + 播放全部 + 换一批 + 列表点播；未登录显示登录引导
+- **设置页重排**：分为 账号 / 播放与歌词 / 外观与动效 / 横屏 / 支持与关于 五个分区卡片；说明文案精简（动效改为说明关/精简/完整与 120Hz 背景）；顶部返回按钮
+- **性能与低端机适配**：
+  - 横屏歌单详情宽度动画隔离到 `CarStage`：只有该子树随动画重组；`CarSongPanel`（370 首 LazyColumn）、`CarCenterBlock`、`CenteredLyrics` 用 remember 的稳定 Modifier 与稳定回调，由 Compose 跳过重组；封面尺寸改用屏幕高度计算，去掉 `BoxWithConstraints` 子组合每帧重建
+  - 低端机（低内存或 ≤4GB）歌词扫光 60fps→30fps；横屏详情动画 280ms→200ms；迷你条跳过 Haze 模糊，用近不透明玻璃底；背景仍按低端机 30fps / 320px 渲染
+  - 高端机保持动态背景原生刷新率（120Hz 屏 120Hz）与歌词 60fps 封顶
 
 ## v2.0.5 新增
 

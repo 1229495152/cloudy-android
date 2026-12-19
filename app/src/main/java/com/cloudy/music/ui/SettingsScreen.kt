@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,31 +32,62 @@ import com.cloudy.music.MotionTokens
 import com.cloudy.music.UI
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onBack: (() -> Unit)? = null) {
     val p = LocalCloudyPalette.current
     var themeCenter by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 100.dp, start = 16.dp, end = 16.dp)) {
-        Label("设置", 30, FontWeight.Bold, letterSpacing = (-0.5).sp)
-        Spacer(Modifier.height(12.dp))
+    @Composable fun card(content: @Composable ColumnScope.() -> Unit) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane),
+            content = content,
+        )
+    }
+    @Composable fun section(title: String) {
+        Label(title, 12, FontWeight.SemiBold, p.muted, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp))
+    }
 
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane)) {
-            // 账号
+    Column(
+        Modifier.fillMaxSize().background(p.bg)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .verticalScroll(rememberScrollState())
+            .padding(top = 32.dp, bottom = 100.dp, start = 16.dp, end = 16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                Icon(
+                    Icons.Rounded.ArrowBack, "返回",
+                    tint = p.text,
+                    modifier = Modifier.size(26.dp).clip(RoundedCornerShape(999.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onBack() },
+                )
+                Spacer(Modifier.width(10.dp))
+            }
+            Label("设置", 30, FontWeight.Bold, letterSpacing = (-0.5).sp)
+        }
+        Spacer(Modifier.height(6.dp))
+
+        // 账号
+        section("账号")
+        card {
             val prof = com.cloudy.music.Account.profile
             SettingsRow(
                 if (prof != null) prof.nickname else "未登录",
-                if (prof != null) "已登录 · 我的歌单 / 我喜欢的音乐 / 会员" else "登录后，每日推荐与歌单将根据你的口味生成",
+                if (prof != null) "已登录 · 我的歌单 / 我喜欢的音乐 / 会员" else "登录后可使用每日推荐、私人FM 与歌单",
             ) {
                 if (prof != null) {
-                    Label("退出", 12, color = p.muted, modifier = Modifier.clickable { com.cloudy.music.Account.logout() })
+                    Label("退出登录", 12, color = p.muted, modifier = Modifier.clickable { com.cloudy.music.Account.logout() })
                 } else {
                     PressableCapsule(onClick = { UI.loginDialogOpen = true }) { Label("登录", 13, FontWeight.SemiBold, p.accent) }
                 }
             }
-            DividerLine()
-            // 音质：6 档，横滑分段
-            SettingsRow("音质", "标准 · 较高 · 极高 · 无损 · Hi-Res · 超清母带（无损以上需黑胶会员）") {
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // 播放与歌词
+        section("播放与歌词")
+        card {
+            SettingsRow("音质", "标准 / 较高 / 极高 / 无损 / Hi-Res / 超清母带（无损以上为会员音质）") {
                 SegmentedControl(
                     options = com.cloudy.music.QualityLevel.entries.map { it.label },
                     selected = UI.quality.ordinal,
@@ -62,8 +96,7 @@ fun SettingsScreen() {
                 )
             }
             DividerLine()
-            // 桌面歌词
-            SettingsRow("桌面歌词", "歌词浮在屏幕上，边听边看") {
+            SettingsRow("桌面歌词", "在系统桌面显示悬浮歌词，边听边看") {
                 SwitchBox(checked = UI.desktopLyric, onChange = { on ->
                     if (on) {
                         if (!com.cloudy.music.DeskLyric.canDraw(ctx)) {
@@ -76,27 +109,19 @@ fun SettingsScreen() {
                 })
             }
             DividerLine()
-            // 网易云热评开关
-            SettingsRow("网易云热评", "竖屏播放页显示热评，可点开看全部 / 发评论 / 点赞") {
+            SettingsRow("网易云热评", "竖屏播放页显示热评，可查看全部、点赞、发评论") {
                 SwitchBox(checked = UI.showHotComments, onChange = { on ->
                     UI.showHotComments = on
                     com.cloudy.music.Prefs.putBool("show_comments", on)
                 })
             }
-            DividerLine()
-            // 横屏歌单栏：只显示勾选的歌单
-            SettingsRow(
-                "横屏歌单栏",
-                if (UI.carPlaylistIds.isEmpty()) "当前显示全部歌单 · 点击挑选要显示的歌单"
-                else "已选 ${UI.carPlaylistIds.size} 个歌单",
-            ) {
-                PressableCapsule(onClick = { UI.carPlaylistPickerOpen = true }) {
-                    Label("选择", 13, FontWeight.SemiBold, p.accent)
-                }
-            }
-            DividerLine()
-            // 深色模式：点这一行，新主题从这一行圆形扩散（themeReveal）
-            SettingsRow("深色模式", "点击切换 · 新主题从这一行圆形扩散") {
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // 外观与动效
+        section("外观与动效")
+        card {
+            SettingsRow("深色模式", "深色 / 浅色") {
                 Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         ThemeReveal.toggle(themeCenter)
@@ -105,7 +130,7 @@ fun SettingsScreen() {
                 }
             }
             DividerLine()
-            SettingsRow("动效", "off / lite / full 三档（Cloudy motionLevel）") {
+            SettingsRow("动效", "关：全部静态 · 精简：省电 · 完整：背景跟随屏幕刷新率（120Hz 屏即 120Hz）") {
                 SegmentedControl(
                     options = listOf("关", "精简", "完整"),
                     selected = UI.motion.ordinal,
@@ -113,8 +138,7 @@ fun SettingsScreen() {
                 )
             }
             DividerLine()
-            SettingsRow("播放页背景", "静态 · 烟雾 · 丝绸 · 光斑 · 极光 · 星空 · 深海 · 波纹 · 月夜") {
-                // 九个选项：用可横向滚动的分段
+            SettingsRow("播放页背景", "静态省电；其余 8 种为 Cloudy 同款动态背景") {
                 SegmentedControl(
                     options = BackdropStyle.entries.map { it.label },
                     selected = UI.backdrop.ordinal,
@@ -122,14 +146,33 @@ fun SettingsScreen() {
                     scrollable = true,
                 )
             }
-            DividerLine()
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // 横屏
+        section("横屏")
+        card {
+            SettingsRow(
+                "横屏歌单栏",
+                if (UI.carPlaylistIds.isEmpty()) "当前显示全部歌单" else "已选 ${UI.carPlaylistIds.size} 个歌单",
+            ) {
+                PressableCapsule(onClick = { UI.carPlaylistPickerOpen = true }) {
+                    Label("选择歌单", 13, FontWeight.SemiBold, p.accent)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // 支持与关于
+        section("支持与关于")
+        card {
             SettingsRow("打赏作者", "觉得好用？请白菜不是Cabbage 喝杯咖啡") {
                 PressableCapsule(onClick = { UI.donateOpen = true }) { Label("打赏", 13, FontWeight.SemiBold, p.accent) }
             }
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.0.5 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.0 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

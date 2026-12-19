@@ -32,6 +32,7 @@ import com.cloudy.music.ui.DonateScreen
 import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
 import com.cloudy.music.ui.PlaylistScreen
+import com.cloudy.music.ui.SettingsScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -75,11 +76,12 @@ private fun Root() {
             }
         }
         val canBack = !landscape && (
-            UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
+            UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
                 UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
             )
         BackHandler(enabled = canBack) {
             when {
+                UI.settingsOpen -> UI.settingsOpen = false
                 UI.carPlaylistPickerOpen -> UI.carPlaylistPickerOpen = false
                 UI.commentsOpen -> UI.commentsOpen = false
                 UI.nowPlayingOpen -> if (!npClosing) npClosing = true
@@ -120,6 +122,15 @@ private fun Root() {
                 },
             )
         }
+
+        // 设置二级页（从「我的」右上角齿轮进入）
+        AnimatedVisibility(
+            visible = UI.settingsOpen && !landscape,
+            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+            else fadeOut(tween(MotionTokens.LEAVE)),
+        ) { SettingsScreen(onBack = { UI.settingsOpen = false }) }
 
         // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
         AnimatedVisibility(

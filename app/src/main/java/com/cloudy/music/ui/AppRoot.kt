@@ -182,8 +182,8 @@ private fun PageHost(modifier: Modifier = Modifier) {
     ) { tab ->
         when (tab) {
             RootTab.HOME -> HomeScreen()
+            RootTab.FM -> FmScreen()
             RootTab.MINE -> MineScreen()
-            RootTab.SETTINGS -> SettingsScreen()
         }
     }
 }
@@ -192,8 +192,8 @@ private data class NavSpec(val label: String, val icon: ImageVector, val tab: Ro
 
 private val navSpecs = listOf(
     NavSpec("首页", Icons.Rounded.Home, RootTab.HOME),
+    NavSpec("私人FM", Icons.Rounded.Radio, RootTab.FM),
     NavSpec("我的", Icons.Rounded.Person, RootTab.MINE),
-    NavSpec("设置", Icons.Rounded.Settings, RootTab.SETTINGS),
 )
 
 /** 竖屏底部导航：选中的胶囊滑块带动画（Cloudy 的 lensSlide 340ms）。 */
@@ -273,6 +273,8 @@ private fun NavItem(spec: NavSpec, modifier: Modifier = Modifier) {
 private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val t = Player.current
+    val ctx = LocalContext.current
+    val lowEnd = remember { isLowEndDevice(ctx) }
     androidx.compose.animation.AnimatedVisibility(
         visible = t != null,
         modifier = modifier,
@@ -307,7 +309,7 @@ private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifi
                 .onGloballyPositioned { MiniGeom.bar = it.boundsInRoot() }
                 .graphicsLayer { scaleX = press; scaleY = press }
                 .clip(shape)
-                .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
+                .then(if (lowEnd) Modifier else Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle))
                 .background(glassFill)
                 .border(1.dp, glassEdge, shape)
                 .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }
