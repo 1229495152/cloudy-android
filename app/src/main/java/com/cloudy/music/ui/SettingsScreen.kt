@@ -118,7 +118,7 @@ fun SettingsScreen() {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v1.8.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v1.9.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

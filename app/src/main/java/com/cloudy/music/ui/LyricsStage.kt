@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.cloudy.music.CloudySans
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
+import kotlinx.coroutines.isActive
 
 /**
  * 居中歌词舞台：当前句在正中逐字点亮，上下各两句按距离变淡变小，
@@ -118,10 +122,17 @@ fun CenteredLyrics(
 
 @Composable
 private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, nextMs: Long) {
-    // 进度在 draw 阶段读取：只重绘当前行的一层白色遮罩，不触发重组。
-    val progress = remember(text, startMs, nextMs) {
-        derivedStateOf {
-            ((Player.positionMs - startMs).toFloat() / (nextMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+    // 每帧读取 ExoPlayer 当前位置来更新扫光进度（与屏幕刷新率同步，最多 120Hz）；
+    // 进度在 draw 阶段读取，只重绘当前行的白色遮罩，不触发重组。
+    val progress = remember(text, startMs, nextMs) { mutableFloatStateOf(0f) }
+    val playing = Player.playing
+    LaunchedEffect(text, startMs, nextMs, playing) {
+        fun calc(pos: Long): Float =
+            ((pos - startMs).toFloat() / (nextMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+        progress.floatValue = calc(Player.positionNow())
+        if (!playing) return@LaunchedEffect
+        while (isActive) {
+            withFrameNanos { progress.floatValue = calc(Player.positionNow()) }
         }
     }
     val baseStyle = TextStyle(
@@ -144,7 +155,7 @@ private fun SweepLine(text: String, size: Int, alpha: Float, startMs: Long, next
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.matchParentSize().drawWithContent {
                     val w = this@drawWithContent.size.width
-                    clipRect(right = w * progress.value) {
+                    clipRect(right = w * progress.floatValue) {
                         this@drawWithContent.drawContent()
                     }
                 },

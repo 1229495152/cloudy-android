@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 极简偏好存储（搜索历史 / 登录 cookie / 登录用户）。 */
 object Prefs {
@@ -48,6 +50,7 @@ object Account {
     var profile by mutableStateOf<UserProfile?>(null)
     var playlists by mutableStateOf<List<PlaylistInfo>>(emptyList())
     var vip by mutableStateOf<List<MemberPlan>>(emptyList())
+    var likedIds by mutableStateOf<Set<Long>>(emptySet())
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 
@@ -62,10 +65,26 @@ object Account {
             val ps = NetEase.userPlaylists(uid)
             playlists = ps
             vip = runCatching { NetEase.vipInfo(uid) }.getOrDefault(emptyList())
+            likedIds = runCatching { NetEase.likedIds(uid).toSet() }.getOrDefault(likedIds)
         } catch (e: Exception) {
             error = e.message
         }
         loading = false
+    }
+
+    /** 红心 / 取消红心当前歌曲，并同步到网易云「我喜欢的音乐」。 */
+    suspend fun toggleLike(songId: Long): Boolean {
+        val uid = profile?.uid ?: return false
+        val wasLiked = songId in likedIds
+        val target = !wasLiked
+        likedIds = if (target) likedIds + songId else likedIds - songId
+        val ok = withContext(Dispatchers.IO) {
+            runCatching { NetEase.likeSong(songId, uid, target) }.getOrDefault(false)
+        }
+        if (!ok) {
+            likedIds = if (wasLiked) likedIds + songId else likedIds - songId
+        }
+        return ok
     }
 
     /** 启动时：有 cookie 就拉一次账号。 */
@@ -95,5 +114,6 @@ object Account {
         profile = null
         playlists = emptyList()
         vip = emptyList()
+        likedIds = emptySet()
     }
 }

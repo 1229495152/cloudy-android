@@ -108,6 +108,12 @@ fun CarModeScreen() {
         }
     }
 
+    // 红心状态变化后清掉「我喜欢的音乐」缓存，下次打开歌单时会重新拉取
+    LaunchedEffect(Account.likedIds) {
+        val liked = Account.playlists.firstOrNull { it.specialType == 5 }?.id
+        if (liked != null && songs.containsKey(liked)) songs = songs - liked
+    }
+
     val lists: List<CarList> = if (Account.playlists.isNotEmpty()) {
         Account.playlists.map { CarList(it.id, it.name, it.cover, it.trackCount, it.specialType) }
     } else builtInLists
@@ -237,6 +243,8 @@ fun CarModeScreen() {
 
 @Composable
 private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val liked = track != null && track.id in Account.likedIds
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -268,17 +276,30 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
             LiveProgressBar(Modifier.width(coverSize + 36.dp))
             Spacer(Modifier.height(2.dp))
             Row(
+                Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                // 左边：红心
+                Icon(
+                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (liked) "取消喜欢" else "喜欢",
+                    tint = if (liked) Color(0xFFFF6B70) else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(24.dp).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (!Account.loggedIn) Player.toast = "请先在竖屏模式登录账号"
+                            else scope.launch { Account.toggleLike(track.id) }
+                        },
+                )
+                Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Rounded.SkipPrevious, "上一首",
                     tint = Color.White.copy(alpha = 0.82f),
-                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                    modifier = Modifier.size(26.dp).clip(CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.prev() },
                 )
+                Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.size(50.dp).clip(CircleShape)
+                    Modifier.size(46.dp).clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.12f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.toggle() },
                     contentAlignment = Alignment.Center,
@@ -286,15 +307,28 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
                     Icon(
                         if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         "播放/暂停", tint = Color.White,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
+                Spacer(Modifier.width(10.dp))
                 Icon(
                     Icons.Rounded.SkipNext, "下一首",
                     tint = Color.White.copy(alpha = 0.82f),
-                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                    modifier = Modifier.size(26.dp).clip(CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.next() },
                 )
+                Spacer(Modifier.weight(1f))
+                // 右边：播放模式按钮，点按 顺序→循环→单曲→随机 轮换
+                val mode = Player.playMode
+                Column(
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Player.cyclePlayMode() }
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(modeIcon(mode), mode.label, tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(19.dp))
+                    Text(mode.label, color = Color.White.copy(alpha = 0.58f), fontSize = 8.sp, fontFamily = CloudySans, maxLines = 1)
+                }
             }
         } else {
             Box(

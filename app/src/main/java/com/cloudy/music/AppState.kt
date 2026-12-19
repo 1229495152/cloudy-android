@@ -8,9 +8,11 @@ import androidx.compose.ui.geometry.Rect
 
 /** 迷你播放条在根布局里的位置，展开播放页时做共享元素位移用。 */
 object MiniGeom {
+    var bar by mutableStateOf<Rect?>(null)
     var cover by mutableStateOf<Rect?>(null)
     var title by mutableStateOf<Rect?>(null)
     var lyric by mutableStateOf<Rect?>(null)
+    var play by mutableStateOf<Rect?>(null)
 }
 
 enum class RootTab { HOME, MINE, SETTINGS }
@@ -26,6 +28,14 @@ enum class BackdropStyle(val label: String) {
     DEEP("深海"),
     RIPPLE("波纹"),
     MOON("月夜"),
+}
+
+/** 播放模式：顺序播放 → 列表循环 → 单曲循环 → 随机播放。 */
+enum class PlayMode(val label: String) {
+    ORDER("顺序"),
+    REPEAT_ALL("循环"),
+    REPEAT_ONE("单曲"),
+    SHUFFLE("随机"),
 }
 
 /** 音质档位（Cloudy settings.Quality：standard / higher / exhigh / lossless / hires / jymaster）。 */

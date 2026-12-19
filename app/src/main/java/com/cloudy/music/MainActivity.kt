@@ -79,8 +79,7 @@ private fun Root() {
         // 收起时先在页面内把元素平移动画回迷你条位置，再移除覆盖层。
         AnimatedVisibility(
             visible = UI.nowPlayingOpen && !landscape,
-            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+            enter = androidx.compose.animation.EnterTransition.None,
             exit = androidx.compose.animation.ExitTransition.None,
         ) {
             NowPlayingScreen(

@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,10 +28,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloudy.music.PlayMode
+
+/** 播放模式对应的图标：顺序 / 列表循环 / 单曲循环 / 随机。 */
+fun modeIcon(mode: PlayMode): ImageVector = when (mode) {
+    PlayMode.ORDER -> Icons.Rounded.PlaylistPlay
+    PlayMode.REPEAT_ALL -> Icons.Rounded.Repeat
+    PlayMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
+    PlayMode.SHUFFLE -> Icons.Rounded.Shuffle
+}
 
 /**
  * 按压姿态：按下去缩小、松手弹回（Cloudy 的 pressPose）。

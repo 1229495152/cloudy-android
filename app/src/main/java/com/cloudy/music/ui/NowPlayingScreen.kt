@@ -2,6 +2,7 @@ package com.cloudy.music.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,13 +22,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -55,10 +63,15 @@ fun NowPlayingScreen(closing: Boolean = false, onClose: () -> Unit, onClosed: ()
     }
     val tint = coverColors.getOrNull(1) ?: Color(0xFF666A88)
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
-        Backdrop(UI.backdrop, tint, Player.playing)
-        if (maxHeight > maxWidth * 1.2f) NowPlayingPortrait(t, tint, onClose, closing, onClosed)
-        else NowPlayingLandscape(t, tint, onClose)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxHeight > maxWidth * 1.2f) {
+            NowPlayingPortrait(t, tint, onClose, closing, onClosed)
+        } else {
+            Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
+                Backdrop(UI.backdrop, tint, Player.playing)
+                NowPlayingLandscape(t, tint, onClose)
+            }
+        }
     }
 }
 
@@ -75,6 +88,7 @@ private fun NowPlayingPortrait(
     var coverFinal by remember { mutableStateOf<Rect?>(null) }
     var titleFinal by remember { mutableStateOf<Rect?>(null) }
     var lyricsFinal by remember { mutableStateOf<Rect?>(null) }
+    var playFinal by remember { mutableStateOf<Rect?>(null) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(coverFinal, titleFinal, lyricsFinal, closing) {
         if (!closing && progress.value < 1f && coverFinal != null && titleFinal != null && lyricsFinal != null) {
@@ -90,6 +104,8 @@ private fun NowPlayingPortrait(
         }
     }
     val open = progress.value
+    val scope = rememberCoroutineScope()
+    val liked = t.id in Account.likedIds
 
     var comments by remember(t.id) { mutableStateOf<List<HotComment>>(emptyList()) }
     var commentsLoaded by remember(t.id) { mutableStateOf(false) }
@@ -107,12 +123,73 @@ private fun NowPlayingPortrait(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // 按屏幕高度自适应：屏幕越高，歌词区域越高；整块中部内容可上下滑动，
-        // 保证不同品牌/比例的手机（包括这块 20:9 的长屏）歌词都不会被压短。
-        val coverSize: Dp = minOf(maxWidth - 72.dp, maxHeight * 0.26f, 300.dp)
-        val lyricsH: Dp = (maxHeight * 0.27f).coerceAtLeast(190.dp)
+        // 按屏幕高度自适应：长屏（如 20:9 / 21:9）减小封面占比、给歌词更多空间；
+        // 普通比例 / 平板保持封面大一些。整块中部仍可上下滑动。
+        val aspect = maxHeight / maxWidth
+        val coverFrac = when {
+            aspect >= 2.0f -> 0.22f
+            aspect >= 1.7f -> 0.25f
+            else -> 0.28f
+        }
+        val coverSize: Dp = minOf(maxWidth - 80.dp, maxHeight * coverFrac, 280.dp)
+        val lyricsH: Dp = (maxHeight * 0.30f).coerceAtLeast(200.dp)
         val playSize: Dp = if (maxHeight < 700.dp) 56.dp else 66.dp
         val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        val rootW = with(density) { maxWidth.toPx() }
+        val rootH = with(density) { maxHeight.toPx() }
+        val bar = MiniGeom.bar
+
+        // 背景图层：从迷你播放条的液态玻璃卡片矩形放大到整屏
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                if (bar != null && rootW > 0f && rootH > 0f) {
+                    val q = 1f - open
+                    scaleX = 1f + ((bar.width / rootW) - 1f) * q
+                    scaleY = 1f + ((bar.height / rootH) - 1f) * q
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = bar.left * q
+                    translationY = bar.top * q
+                }
+            },
+        ) {
+            Backdrop(UI.backdrop, tint, Player.playing)
+        }
+
+        // 液态玻璃卡片本体：从迷你条位置向四周放大铺满屏幕，随后淡出露出动态背景
+        Canvas(Modifier.fillMaxSize()) {
+            if (bar == null) return@Canvas
+            val q = 1f - open
+            val l = bar.left * q
+            val t = bar.top * q
+            val r = size.width * open + bar.right * q
+            val b = size.height * open + bar.bottom * q
+            val w = (r - l).coerceAtLeast(1f)
+            val h = (b - t).coerceAtLeast(1f)
+            val corner = 20.dp.toPx() * q
+            val alpha = q.coerceIn(0f, 1f) * 0.94f
+            val topLeft = Offset(l, t)
+            val sz = Size(w, h)
+            if (alpha > 0.01f) {
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xF216171C), Color(0xEB191A20), Color(0xF01B1C22)),
+                        start = topLeft,
+                        end = Offset(r, t + h * 0.4f),
+                    ),
+                    topLeft = topLeft, size = sz,
+                    cornerRadius = CornerRadius(corner, corner),
+                    alpha = alpha,
+                )
+                drawRoundRect(
+                    color = Color(0x66FFFFFF),
+                    topLeft = topLeft, size = sz,
+                    cornerRadius = CornerRadius(corner, corner),
+                    style = Stroke(width = 1.dp.toPx()),
+                    alpha = alpha,
+                )
+            }
+        }
 
         Column(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 14.dp, start = 22.dp, end = 22.dp)) {
             // 顶栏：只留收起，歌名和歌手都放到封面下面居中
@@ -173,9 +250,12 @@ private fun NowPlayingPortrait(
                 if (UI.showHotComments) {
                     Spacer(Modifier.height(6.dp))
                     if (comments.isNotEmpty()) {
-                        Box(Modifier.graphicsLayer { alpha = open }) {
-                            HotCommentsPreview(comments, onOpen = { UI.commentsOpen = true })
-                        }
+                        HotCommentsPreview(
+                            comments = comments,
+                            open = open,
+                            slidePx = with(density) { 340.dp.toPx() },
+                            onOpen = { UI.commentsOpen = true },
+                        )
                     } else if (commentsLoaded) {
                         Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                             Label("暂时没有热评", 12, FontWeight.Normal, Color.White.copy(alpha = 0.38f))
@@ -188,24 +268,49 @@ private fun NowPlayingPortrait(
             LiveProgressBar(Modifier.graphicsLayer { alpha = open })
             Spacer(Modifier.height(6.dp))
 
-            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = open }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Shuffle, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(22.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // 左边：红心（喜欢 / 取消喜欢，加入「我喜欢的音乐」）
+                Icon(
+                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (liked) "取消喜欢" else "喜欢",
+                    tint = if (liked) Color(0xFFFF6B70) else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(26.dp).graphicsLayer { alpha = open }.clickable {
+                        if (!Account.loggedIn) UI.loginDialogOpen = true
+                        else scope.launch { Account.toggleLike(t.id) }
+                    },
+                )
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.SkipPrevious, "上一首", tint = Color.White,
-                    modifier = Modifier.size(34.dp).clickable { Player.prev() })
+                    modifier = Modifier.size(34.dp).graphicsLayer { alpha = open }.clickable { Player.prev() })
                 Spacer(Modifier.width(18.dp))
-                Box(
-                    Modifier.size(playSize).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable { Player.toggle() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停",
-                        tint = Color.White, modifier = Modifier.size(playSize * 0.52f))
+                // 播放键：从迷你播放条的播放键位置平滑移到下方正中
+                Box(Modifier.onGloballyPositioned { playFinal = it.boundsInRoot() }) {
+                    Box(
+                        Modifier.size(playSize)
+                            .fromMini(MiniGeom.play, playFinal, open, minScale = 0.3f)
+                            .clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .clickable { Player.toggle() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停",
+                            tint = Color.White, modifier = Modifier.size(playSize * 0.52f))
+                    }
                 }
                 Spacer(Modifier.width(18.dp))
                 Icon(Icons.Rounded.SkipNext, "下一首", tint = Color.White,
-                    modifier = Modifier.size(34.dp).clickable { Player.next() })
+                    modifier = Modifier.size(34.dp).graphicsLayer { alpha = open }.clickable { Player.next() })
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Rounded.Repeat, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(22.dp))
+                // 右边：播放模式按钮，点一下按 顺序→循环→单曲→随机 轮换
+                val mode = Player.playMode
+                Column(
+                    Modifier.graphicsLayer { alpha = open }
+                        .clip(RoundedCornerShape(10.dp)).clickable { Player.cyclePlayMode() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(modeIcon(mode), mode.label, tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
+                    Label(mode.label, 9, FontWeight.Medium, Color.White.copy(alpha = 0.62f), maxLines = 1)
+                }
             }
         }
     }
@@ -235,10 +340,10 @@ private fun Modifier.fromMini(
 }
 
 @Composable
-private fun HotCommentsPreview(comments: List<HotComment>, onOpen: () -> Unit) {
+private fun HotCommentsPreview(comments: List<HotComment>, open: Float, slidePx: Float, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().graphicsLayer { alpha = open }.clip(RoundedCornerShape(10.dp))
                 .clickable { onOpen() }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -249,8 +354,16 @@ private fun HotCommentsPreview(comments: List<HotComment>, onOpen: () -> Unit) {
             Label("查看全部 ›", 11, FontWeight.Normal, Color.White.copy(alpha = 0.45f))
         }
         Spacer(Modifier.height(4.dp))
-        comments.take(2).forEach { c ->
-            CommentPreviewCard(c, onClick = onOpen)
+        val q = 1f - open
+        comments.take(2).forEachIndexed { idx, c ->
+            Box(
+                Modifier.graphicsLayer {
+                    translationX = (if (idx == 0) -1f else 1f) * slidePx * q
+                    alpha = open
+                },
+            ) {
+                CommentPreviewCard(c, onClick = onOpen)
+            }
             Spacer(Modifier.height(8.dp))
         }
     }

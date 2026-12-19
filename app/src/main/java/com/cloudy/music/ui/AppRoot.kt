@@ -42,10 +42,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -85,6 +91,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
+import kotlinx.coroutines.isActive
 
 @Composable
 fun CloudyApp() {
@@ -297,6 +304,7 @@ private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifi
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                .onGloballyPositioned { MiniGeom.bar = it.boundsInRoot() }
                 .graphicsLayer { scaleX = press; scaleY = press }
                 .clip(shape)
                 .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
@@ -325,7 +333,9 @@ private fun MiniPlayerBar(hazeState: HazeState, blurStyle: HazeBlurStyle, modifi
                 if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = "播放/暂停",
                 tint = p.text,
-                modifier = Modifier.size(30.dp).clickable { Player.toggle() },
+                modifier = Modifier.size(30.dp)
+                    .onGloballyPositioned { MiniGeom.play = it.boundsInRoot() }
+                    .clickable { Player.toggle() },
             )
         }
     }
@@ -337,34 +347,49 @@ private fun MiniLyricLine(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val lyric = Player.lyric
     val lines = lyric?.lines ?: emptyList()
-    val idx = if (lines.isEmpty()) -1 else lyric!!.indexAt(Player.positionMs)
+    val idx by remember(lyric) {
+        derivedStateOf { if (lyric == null || lines.isEmpty()) -1 else lyric.indexAt(Player.positionMs) }
+    }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
         if (idx >= 0) {
             val line = lines[idx]
             val next = lines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 4000)
-            val progress = ((Player.positionMs - line.timeMs).toFloat() /
-                (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-            val chars = line.text.length
-            val n = (chars * progress).toInt().coerceIn(0, chars)
-            BasicText(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = p.text.copy(alpha = 0.95f), fontWeight = FontWeight.Medium)) {
-                        append(line.text.substring(0, n))
-                    }
-                    withStyle(SpanStyle(color = p.muted.copy(alpha = 0.62f), fontWeight = FontWeight.Normal)) {
-                        append(line.text.substring(n))
-                    }
-                },
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontFamily = CloudySans,
-                    letterSpacing = 0.sp,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
+            val progress = remember(line, next) { mutableFloatStateOf(0f) }
+            val playing = Player.playing
+            LaunchedEffect(line, next, playing) {
+                fun calc(pos: Long): Float =
+                    ((pos - line.timeMs).toFloat() / (next - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                progress.floatValue = calc(Player.positionNow())
+                if (!playing) return@LaunchedEffect
+                while (isActive) {
+                    withFrameNanos { progress.floatValue = calc(Player.positionNow()) }
+                }
+            }
+            val baseStyle = TextStyle(
+                color = p.muted.copy(alpha = 0.62f),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontFamily = CloudySans,
+                letterSpacing = 0.sp,
             )
+            val litStyle = baseStyle.copy(color = p.text.copy(alpha = 0.95f), fontWeight = FontWeight.Medium)
+            Box(Modifier.fillMaxWidth()) {
+                BasicText(
+                    text = line.text, style = baseStyle,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BasicText(
+                    text = line.text, style = litStyle,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.matchParentSize().drawWithContent {
+                        val w = this@drawWithContent.size.width
+                        clipRect(right = w * progress.floatValue) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                )
+            }
         }
     }
 }

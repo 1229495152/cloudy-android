@@ -506,6 +506,15 @@ object NetEase {
         return j.optInt("code") == 200
     }
 
+    /** 红心 / 取消红心当前歌曲（加入或移除「我喜欢的音乐」）。 */
+    fun likeSong(songId: Long, uid: Long, like: Boolean): Boolean {
+        val j = post(
+            "/api/song/like",
+            mapOf("trackId" to songId.toString(), "userid" to uid.toString(), "like" to like.toString()),
+        )
+        return j.optInt("code") == 200
+    }
+
     /** 以当前登录账号发评论；失败抛出带服务端 msg 的异常。 */
     fun addComment(songId: Long, content: String): HotComment {
         val j = post(

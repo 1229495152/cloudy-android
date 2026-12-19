@@ -41,6 +41,7 @@ object Player {
     var durationMs by mutableStateOf(0L)
     var lyric by mutableStateOf<LyricDoc?>(null)
     var toast by mutableStateOf<String?>(null)
+    var playMode by mutableStateOf(PlayMode.ORDER)
 
     private var tickJob: kotlinx.coroutines.Job? = null
 
@@ -144,7 +145,7 @@ object Player {
                             p.playWhenReady = playing
                             android.util.Log.d(TAG, "ready duration=${p.duration} playing=$playing")
                         }
-                        Player.STATE_ENDED -> { if (queue.isNotEmpty()) next() }
+                        Player.STATE_ENDED -> onTrackEnded()
                         Player.STATE_BUFFERING -> android.util.Log.d(TAG, "buffering")
                     }
                 }
@@ -219,8 +220,50 @@ object Player {
         try { exo?.seekTo(positionMs) } catch (_: Exception) {}
     }
 
-    fun next() { if (queue.isNotEmpty()) playAt((index + 1) % queue.size) }
-    fun prev() { if (queue.isNotEmpty()) playAt((index - 1 + queue.size) % queue.size) }
+    /** 供歌词扫光在每帧读取的当前播放位置。 */
+    fun positionNow(): Long = try { exo?.currentPosition ?: positionMs } catch (_: Exception) { positionMs }
+
+    fun cyclePlayMode() {
+        playMode = PlayMode.entries[(playMode.ordinal + 1) % PlayMode.entries.size]
+    }
+
+    private fun randomOther(): Int {
+        val n = queue.size
+        if (n <= 1) return 0
+        var r: Int
+        do { r = (0 until n).random() } while (r == index)
+        return r
+    }
+
+    private fun onTrackEnded() {
+        if (queue.isEmpty()) return
+        when (playMode) {
+            PlayMode.REPEAT_ONE -> playAt(index)
+            PlayMode.SHUFFLE -> playAt(randomOther())
+            PlayMode.REPEAT_ALL -> playAt((index + 1) % queue.size)
+            PlayMode.ORDER -> {
+                if (index < queue.size - 1) playAt(index + 1)
+                else { playing = false; positionMs = durationMs; try { exo?.pause() } catch (_: Exception) {} }
+            }
+        }
+    }
+
+    /** 手动点下一首：单曲循环模式也切到下一首；列表循环/顺序末尾回到第一首；随机挑一首不同的。 */
+    fun next() {
+        if (queue.isEmpty()) return
+        when (playMode) {
+            PlayMode.SHUFFLE -> playAt(randomOther())
+            else -> playAt(if (index < queue.size - 1) index + 1 else 0)
+        }
+    }
+
+    fun prev() {
+        if (queue.isEmpty()) return
+        when (playMode) {
+            PlayMode.SHUFFLE -> playAt(randomOther())
+            else -> playAt(if (index > 0) index - 1 else queue.size - 1)
+        }
+    }
 
     fun clearToast() { toast = null }
 }
