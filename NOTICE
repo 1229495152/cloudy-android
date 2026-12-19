@@ -7,7 +7,8 @@ Copyright (c) 2026 CloudyAndroid contributors
 
 本工程依据原项目的界面设计与动效参数，用 Kotlin + Jetpack Compose 重写：
 - 源码：本仓库同目录
-- 修改：全新实现（未复制原 Go 源码），动效参数与配色取自原项目
+- 修改日期：2026-12-19
+- 修改内容：全新实现（未复制原 Go 源码），动效参数与配色取自原项目
 - 图标：来自原项目 resources/icon.png
 
 本工程同样以 AGPL-3.0 发布，全文见本目录 LICENSE。
