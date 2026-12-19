@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.0.3
+**作者：白菜不是Cabbage** · v2.0.4
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,13 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.0.4 新增
+
+- **竖屏播放页展开/收起按 Cloudy `nowPlayingLayer` 重做**：整页内容保持最终尺寸不动，用从迷你播放条圆角矩形（20dp 圆角）平滑生长到整屏的揭示窗口 `clipPath` 裁切，不再缩放/拉伸背景或内容；背景始终全尺寸渲染；玻璃层只在揭示窗口内淡入淡出；封面/歌名/歌词/播放键仍按迷你条矩形飞到位，热评左右滑入；收起时揭示窗口缩回迷你条矩形
+- **消除收起结束时的残留闪烁**：迷你播放条不再在打开播放页时从底层移除，始终留在下面；播放页收起动画把窗口缩回迷你条矩形后以 `ExitTransition.None` 立即移除，不再有 200ms 淡出覆盖层与真实迷你条重叠；横屏→竖屏旋转仍走淡入
+- **动画不再整页重组**：`NowPlayingPortrait` 的 `progress.value` 改为只在 `graphicsLayer` / `drawWithContent` / Canvas 绘制阶段通过 lambda 读取；展开/收起 520ms 内不再每帧重组整页（封面、歌词、热评都不重组）
+- 根容器加全屏空点击拦截，迷你条保留在底层时不会误触
 
 ## v2.0.3 新增
 

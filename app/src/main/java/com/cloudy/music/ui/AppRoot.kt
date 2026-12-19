@@ -142,7 +142,8 @@ fun CloudyApp() {
                                 PageHost(Modifier.fillMaxSize())
                             }
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                if (!UI.nowPlayingOpen) MiniPlayerBar(hazeState, blurStyle)
+                                // 迷你条始终保留在底层：播放页从它展开/收回时，两端的画面完全重合，移除覆盖层不闪
+                                MiniPlayerBar(hazeState, blurStyle)
                                 BottomNav()
                             }
                         }

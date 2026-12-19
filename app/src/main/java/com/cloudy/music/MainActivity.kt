@@ -102,8 +102,11 @@ private fun Root() {
             enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
             else if (enterByRotation) fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease))
             else androidx.compose.animation.EnterTransition.None,
+            // 手动收起：页面内动画已经把内容收回迷你条，直接移除覆盖层（底层迷你条始终在，不闪）
+            // 转横屏：淡出覆盖层，与横屏界面的交叉淡入交接
             exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(200, easing = MotionTokens.ease)),
+            else if (landscape) fadeOut(tween(180, easing = MotionTokens.ease))
+            else androidx.compose.animation.ExitTransition.None,
         ) {
             NowPlayingScreen(
                 closing = npClosing,
