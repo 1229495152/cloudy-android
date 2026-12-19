@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v1.2.0
+**作者：白菜不是Cabbage** · v1.3.0
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,14 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v1.3.0 新增
+
+- 首页顶部改成**搜索小组件**：点一下抽屉式下滑，展开搜索历史 / 热搜榜 / 猜你喜欢；键盘输入回车出歌曲结果，点结果直接播放。原独立「搜索」页签移除
+- 首页台历重排：竖屏页签横排、卡片整宽铺满（修掉原来右侧一块空框）；横屏保留右侧竖排书签
+- 账号系统：扫码登录（网易云 App 扫二维码）或 Cookie 登录，登录 Cookie 只存本机；「我的」页展示头像 / 昵称 / 会员标 / 我的歌单 / 收藏的歌单 / 我喜欢的音乐
+- 会员与音质：设置页读取黑胶 VIP / SVIP / 音乐包到期信息；音质 6 档（标准 / 较高 / 极高 / 无损 / Hi-Res / 超清母带），播放取流时带上所选档位
+- 桌面歌词：设置里加开关，申请悬浮窗权限后显示悬浮歌词（当前句 + 下一句、逐字点亮、拖拽上下吸附、× 关闭）
 
 ## v1.2.0 新增
 
@@ -39,12 +47,14 @@ CloudyAndroid/
 │   └── ui/
 │       ├── AppRoot.kt     CloudyApp：主题、页面切换（AnimatedContent 滑入）、底部/侧边导航、迷你播放条
 │       ├── Reveal.kt      themeReveal：换主题从控件处圆形扩散（theme_reveal.go）
-│       ├── HomeScreen.kt  可以翻页的台历（ui_deck.go）：rotationX 绕顶部活页翻起
+│       ├── HomeScreen.kt  首页：搜索小组件 + 可翻页台历（竖屏整宽 / 横屏侧书签）
+│       ├── HomeSearch.kt  首页搜索小组件与抽屉（历史 / 热搜榜 / 猜你喜欢 / 结果）
+│       ├── MineScreen.kt  我的：登录入口 / 头像 / 会员 / 我的歌单 / 收藏 / 我喜欢 / 歌单曲目页
+│       ├── LoginDialog.kt 扫码登录（zxing 生成二维码、轮询 800/801/802/803）与 Cookie 登录
 │       ├── NowPlayingScreen.kt 正在播放页：竖屏手机布局 + 横屏宽窗布局
 │       ├── Backdrop.kt    播放页动态背景：8 场景调度、统一变量、场景配色（sceneColors/silkColors/poolColors）
 │       ├── Shaders.kt     Cloudy backdrop*.go 的 AGSL 逐行翻译（10 个 RuntimeShader）
-│       ├── SearchScreen.kt 搜索
-│       ├── SettingsScreen.kt 设置：深色模式（圆形扩散）、动效档位、9 种背景、打赏入口
+│       ├── SettingsScreen.kt 设置：账号 / 音质 / 桌面歌词 / 深色模式（圆形扩散）/ 动效档位 / 9 种背景 / 打赏入口
 │       ├── DonateScreen.kt 打赏页：深紫渐变 + 游走光晕 + 支付宝/微信二维码卡片
 │       ├── Components.kt  pressPose 按压回弹、胶囊按钮
 │       ├── Cover.kt       封面图加载（内存缓存 + 降采样）

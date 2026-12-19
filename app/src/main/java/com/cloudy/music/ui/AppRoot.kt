@@ -115,7 +115,7 @@ private fun PageHost(modifier: Modifier = Modifier) {
     ) { tab ->
         when (tab) {
             RootTab.HOME -> HomeScreen()
-            RootTab.SEARCH -> SearchScreen()
+            RootTab.MINE -> MineScreen()
             RootTab.SETTINGS -> SettingsScreen()
         }
     }
@@ -125,7 +125,7 @@ private data class NavSpec(val label: String, val icon: ImageVector, val tab: Ro
 
 private val navSpecs = listOf(
     NavSpec("首页", Icons.Rounded.Home, RootTab.HOME),
-    NavSpec("搜索", Icons.Rounded.Search, RootTab.SEARCH),
+    NavSpec("我的", Icons.Rounded.Person, RootTab.MINE),
     NavSpec("设置", Icons.Rounded.Settings, RootTab.SETTINGS),
 )
 

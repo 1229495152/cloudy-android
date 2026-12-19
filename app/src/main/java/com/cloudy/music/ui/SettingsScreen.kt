@@ -1,4 +1,4 @@
-package com.cloudy.music.ui
+﻿package com.cloudy.music.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -31,12 +31,50 @@ import com.cloudy.music.UI
 fun SettingsScreen() {
     val p = LocalCloudyPalette.current
     var themeCenter by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 100.dp, start = 16.dp, end = 16.dp)) {
         Label("设置", 30, FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane)) {
+            // 账号
+            val prof = com.cloudy.music.Account.profile
+            SettingsRow(
+                if (prof != null) prof.nickname else "未登录",
+                if (prof != null) "已登录 · 我的歌单 / 我喜欢的音乐 / 会员" else "登录后，每日推荐与歌单将根据你的口味生成",
+            ) {
+                if (prof != null) {
+                    Label("退出", 12, color = p.muted, modifier = Modifier.clickable { com.cloudy.music.Account.logout() })
+                } else {
+                    PressableCapsule(onClick = { UI.loginDialogOpen = true }) { Label("登录", 13, FontWeight.SemiBold, p.accent) }
+                }
+            }
+            DividerLine()
+            // 音质：6 档，横滑分段
+            SettingsRow("音质", "标准 · 较高 · 极高 · 无损 · Hi-Res · 超清母带（无损以上需黑胶会员）") {
+                SegmentedControl(
+                    options = com.cloudy.music.QualityLevel.entries.map { it.label },
+                    selected = UI.quality.ordinal,
+                    onSelect = { UI.quality = com.cloudy.music.QualityLevel.entries[it] },
+                    scrollable = true,
+                )
+            }
+            DividerLine()
+            // 桌面歌词
+            SettingsRow("桌面歌词", "歌词浮在屏幕上，边听边看") {
+                SwitchBox(checked = UI.desktopLyric, onChange = { on ->
+                    if (on) {
+                        if (!com.cloudy.music.DeskLyric.canDraw(ctx)) {
+                            com.cloudy.music.DeskLyric.requestPermission(ctx)
+                            UI.desktopLyric = false
+                        } else {
+                            com.cloudy.music.DeskLyric.start(ctx); UI.desktopLyric = true
+                        }
+                    } else { com.cloudy.music.DeskLyric.stop(ctx); UI.desktopLyric = false }
+                })
+            }
+            DividerLine()
             // 深色模式：点这一行，新主题从这一行圆形扩散（themeReveal）
             SettingsRow("深色模式", "点击切换 · 新主题从这一行圆形扩散") {
                 Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
@@ -71,7 +109,7 @@ fun SettingsScreen() {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v1.2.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v1.3.0 · 作者 白菜不是Cabbage · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }
@@ -108,6 +146,20 @@ private fun SettingsRow(title: String, sub: String, control: @Composable () -> U
 private fun DividerLine() {
     val p = LocalCloudyPalette.current
     Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
+}
+
+/** 一个小开关（Cloudy 的 k.toggle）。 */
+@Composable
+private fun SwitchBox(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val p = LocalCloudyPalette.current
+    val bg by animateColorAsState(if (checked) p.accent else p.hover, animationSpec = tween(MotionTokens.HOVER), label = "switchBg")
+    Box(
+        Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(Corners.capsule.dp)).background(bg)
+            .clickable { onChange(!checked) }.padding(3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(20.dp).clip(RoundedCornerShape(Corners.capsule.dp)).background(androidx.compose.ui.graphics.Color.White))
+    }
 }
 
 /**

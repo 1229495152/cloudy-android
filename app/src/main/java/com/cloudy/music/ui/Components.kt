@@ -64,6 +64,21 @@ fun PressableCapsule(
 }
 
 @Composable
-fun Label(text: String, size: Int = 13, weight: FontWeight = FontWeight.Normal, color: androidx.compose.ui.graphics.Color = LocalCloudyPalette.current.text) {
-    Text(text = text, fontSize = size.sp, fontWeight = weight, color = color)
+fun Label(
+    text: String,
+    size: Int = 13,
+    weight: FontWeight = FontWeight.Normal,
+    color: androidx.compose.ui.graphics.Color = LocalCloudyPalette.current.text,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text = text,
+        fontSize = size.sp,
+        fontWeight = weight,
+        color = color,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = if (maxLines == Int.MAX_VALUE) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
 }

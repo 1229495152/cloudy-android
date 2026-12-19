@@ -1,0 +1,202 @@
+package com.cloudy.music.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.cloudy.music.Account
+import com.cloudy.music.Corners
+import com.cloudy.music.LocalCloudyPalette
+import com.cloudy.music.PlaylistInfo
+import com.cloudy.music.PlaylistRef
+import com.cloudy.music.UI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 我的页（Cloudy 的 ui_mine）：未登录 → 登录按钮；登录后 → 头像 / 昵称 / 会员标 /
+ * 我的歌单（创建的 + 收藏的）/ 我喜欢 / 最近播放。
+ */
+@Composable
+fun MineScreen() {
+    val p = LocalCloudyPalette.current
+    val scope = rememberCoroutineScope()
+    val profile = Account.profile
+
+    Column(Modifier.fillMaxSize().padding(top = 42.dp, bottom = 84.dp, start = 16.dp, end = 16.dp)) {
+        Label("我的", 30, FontWeight.ExtraBold)
+        Spacer(Modifier.height(12.dp))
+
+        if (profile == null) {
+            // 未登录
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Label("还没有登录", 18, FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Label("登录后可以看我的歌单、我喜欢的音乐，和会员信息", 12, color = p.muted)
+                Spacer(Modifier.height(14.dp))
+                PressableCapsule(onClick = { UI.loginDialogOpen = true }) { Label("登录网易云音乐", 13, FontWeight.SemiBold, p.accent) }
+                Spacer(Modifier.height(6.dp))
+                Label("登录后，每日推荐与歌单将根据你的口味生成", 11, color = p.faint)
+            }
+            return@Column
+        }
+
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CoverImage(profile.avatar, 56.dp, 28)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label(profile.nickname, 18, FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        if (Account.vip.isNotEmpty()) {
+                            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(p.accent.copy(alpha = 0.18f)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                Label(Account.vip.first().name, 9, FontWeight.ExtraBold, p.accent)
+                            }
+                        }
+                    }
+                    Label("UID ${profile.uid}", 11, color = p.faint)
+                }
+                Label("退出登录", 11, color = p.muted, modifier = Modifier.clickable {
+                    Account.logout()
+                })
+            }
+            if (Account.vip.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                val m = Account.vip.first()
+                Label("会员：${m.name} · Lv.${m.level}" + (if (m.expires > 0) " · 到期 ${java.text.SimpleDateFormat("yyyy-MM-dd").format(java.util.Date(m.expires))}" else ""), 11, color = p.muted)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigAction("我喜欢的音乐", Modifier.weight(1f)) { UI.playlistOpen = PlaylistRef(-1, "我喜欢的音乐") }
+                BigAction("最近播放", Modifier.weight(1f)) { UI.playlistOpen = PlaylistRef(-2, "最近播放") }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("我的歌单", 16, FontWeight.Bold, modifier = Modifier.weight(1f))
+            Label("刷新", 11, color = p.muted, modifier = Modifier.clickable {
+                scope.launch { withContext(Dispatchers.IO) { Account.refresh() } }
+            })
+        }
+        Spacer(Modifier.height(6.dp))
+
+        if (Account.loading) {
+            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = p.accent, modifier = Modifier.size(24.dp))
+            }
+        } else if (Account.error != null) {
+            Label("加载失败：${Account.error}", 12, color = p.muted)
+        } else {
+            val mine = Account.playlists.filter { it.own || it.specialType != 0 }
+            val saved = Account.playlists.filter { !it.own && it.specialType == 0 }
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(mine.size) { i -> PlaylistRow(mine[i]) { UI.playlistOpen = PlaylistRef(mine[i].id, mine[i].name) } }
+                if (saved.isNotEmpty()) {
+                    item { Spacer(Modifier.height(10.dp)); Label("收藏的歌单", 13, FontWeight.Bold, p.muted) }
+                    items(saved.size) { i -> PlaylistRow(saved[i]) { UI.playlistOpen = PlaylistRef(saved[i].id, saved[i].name) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalCloudyPalette.current
+    Box(
+        modifier.height(42.dp).clip(RoundedCornerShape(Corners.card.dp)).background(p.hover)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Label(text, 12, FontWeight.SemiBold, p.text) }
+}
+
+@Composable
+private fun PlaylistRow(pl: PlaylistInfo, onClick: () -> Unit) {
+    val p = LocalCloudyPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(Corners.card.dp))
+            .clickable(onClick = onClick).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverImage(pl.cover, 46.dp, Corners.small)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Label(pl.name, 14, FontWeight.SemiBold, maxLines = 1)
+            Label("${pl.trackCount} 首 · 播放 ${pl.playCount}", 11, color = p.muted, maxLines = 1)
+        }
+        Icon(Icons.Rounded.PlayArrow, null, tint = p.muted, modifier = Modifier.size(22.dp).clickable(onClick = onClick))
+    }
+}
+
+/**
+ * 歌单曲目页：点歌单 / 我喜欢的音乐 / 最近播放 打开。
+ * -1 我喜欢的音乐 → NetEase.likedIds → song detail 批量拉
+ * -2 最近播放 → 暂无（提示）
+ */
+@Composable
+fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
+    val p = LocalCloudyPalette.current
+    var tracks by remember(ref.id) { mutableStateOf<List<com.cloudy.music.Track>>(emptyList()) }
+    var loading by remember(ref.id) { mutableStateOf(true) }
+    var err by remember(ref.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ref.id) {
+        loading = true; err = null
+        try {
+            tracks = withContext(Dispatchers.IO) {
+                when (ref.id) {
+                    -1L -> {
+                        val uid = com.cloudy.music.Account.profile?.uid ?: return@withContext emptyList()
+                        val ids = com.cloudy.music.NetEase.likedIds(uid).take(100)
+                        com.cloudy.music.NetEase.songsByIds(ids)
+                    }
+                    -2L -> emptyList()
+                    else -> com.cloudy.music.NetEase.playlist(ref.id).second
+                }
+            }
+        } catch (e: Exception) { err = e.message }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg).padding(top = 40.dp, bottom = 20.dp, start = 16.dp, end = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("‹ 返回", 15, FontWeight.SemiBold, color = p.accent, modifier = Modifier.clickable { onClose() })
+            Spacer(Modifier.weight(1f))
+            Label("${tracks.size} 首", 11, color = p.faint)
+        }
+        Spacer(Modifier.height(6.dp))
+        Label(ref.name, 24, FontWeight.ExtraBold, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = p.accent)
+            }
+            err != null -> Label("加载失败：$err", 12, color = p.muted)
+            tracks.isEmpty() -> Label(if (ref.id == -2L) "最近播放（暂无数据）" else "这个歌单还没有歌", 13, color = p.muted)
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(tracks.size) { i ->
+                    TrackRow(tracks[i], i, onClick = { com.cloudy.music.Player.setQueue(tracks, i) })
+                }
+            }
+        }
+    }
+}

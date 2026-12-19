@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 
-enum class RootTab { HOME, SEARCH, SETTINGS }
+enum class RootTab { HOME, MINE, SETTINGS }
 
 /** 播放页背景（Cloudy 的 backdrop 场景 backdropScenes，顺序与原名照搬）。 */
 enum class BackdropStyle(val label: String) {
@@ -20,6 +20,19 @@ enum class BackdropStyle(val label: String) {
     MOON("月夜"),
 }
 
+/** 音质档位（Cloudy settings.Quality：standard / higher / exhigh / lossless / hires / jymaster）。 */
+enum class QualityLevel(val label: String, val level: String) {
+    STANDARD("标准", "standard"),
+    HIGHER("较高", "higher"),
+    EXHIGH("极高", "exhigh"),
+    LOSSLESS("无损", "lossless"),
+    HIRES("Hi-Res", "hires"),
+    JYMASTER("超清母带", "jymaster"),
+}
+
+/** 点歌单/我喜欢时开的全屏曲目列表。-1 = 我喜欢的音乐。 */
+data class PlaylistRef(val id: Long, val name: String)
+
 /** 整个 App 的轻量状态（单进程单窗口，不引 ViewModel）。 */
 object UI {
     var tab by mutableStateOf(RootTab.HOME)
@@ -28,8 +41,30 @@ object UI {
     var dark by mutableStateOf(true)
     var motion by mutableStateOf(MotionLevel.FULL)
     var backdrop by mutableStateOf(BackdropStyle.SILK)
+    var quality by mutableStateOf(QualityLevel.EXHIGH)
+    var desktopLyric by mutableStateOf(false)
+    var playlistOpen by mutableStateOf<PlaylistRef?>(null)
+    var loginDialogOpen by mutableStateOf(false)
+
+    /** 首页搜索抽屉。 */
+    var searchOpen by mutableStateOf(false)
 
     /** 主题换色圆形扩散的起点（根坐标），null 表示不在扩散中。 */
     var revealOrigin by mutableStateOf<Offset?>(null)
     var revealToDark by mutableStateOf<Boolean?>(null)
 }
+
+/** 首页搜索的状态（历史 / 热搜 / 猜你喜欢 / 结果）。 */
+object SearchState {
+    var query by mutableStateOf("")
+    var submitted by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    var results by mutableStateOf<List<Track>>(emptyList())
+    var error by mutableStateOf<String?>(null)
+    var history by mutableStateOf<List<String>>(emptyList())
+    var hots by mutableStateOf<List<String>>(emptyList())
+    var picks by mutableStateOf<List<PickPlaylist>>(emptyList())
+    var loadedExtras by mutableStateOf(false)
+}
+
+data class PickPlaylist(val id: Long, val name: String, val cover: String, val playCount: Long)

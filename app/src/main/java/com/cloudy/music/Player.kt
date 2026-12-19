@@ -1,4 +1,4 @@
-package com.cloudy.music
+﻿package com.cloudy.music
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -48,7 +48,7 @@ object Player {
         scope.launch {
             lyric = null
             try {
-                val url = withContext(Dispatchers.IO) { NetEase.songUrl(t.id) }
+                val url = withContext(Dispatchers.IO) { NetEase.songUrl(t.id, UI.quality.level) }
                 val ly = withContext(Dispatchers.IO) { NetEase.lyric(t.id) }
                 lyric = ly
                 if (url == null) { toast = "这首暂时拿不到播放地址（VIP 或版权受限）"; playing = false; return@launch }

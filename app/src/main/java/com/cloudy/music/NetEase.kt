@@ -29,16 +29,23 @@ data class LyricDoc(val lines: List<LyricLine>, val raw: String) {
     }
 }
 
+/** 登录二维码的轮询结果。 */
+data class QrPoll(val code: Int, val message: String = "", val nickname: String = "", val avatar: String = "", val cookie: String = "")
+
 object NetEase {
     private const val BASE = "https://music.163.com"
 
-    private fun get(path: String): JSONObject {
+    /** 登录后的 Cookie（MUSIC_U=...）；空 = 匿名。 */
+    var cookie: String = ""
+
+    private fun get(path: String, withCookie: Boolean = true): JSONObject {
         val url = java.net.URL(BASE + path)
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 12000
             readTimeout = 15000
             setRequestProperty("Referer", "https://music.163.com/")
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            if (withCookie && cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
         }
         try {
             val code = conn.responseCode
@@ -128,9 +135,9 @@ object NetEase {
         return LyricDoc(parseLrc(raw), raw)
     }
 
-    /** 播放地址（可能为 null：VIP 歌曲不给）。 */
-    fun songUrl(id: Long): String? {
-        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000")
+    /** 播放地址（可能为 null：VIP 歌曲不给）。level: standard/higher/exhigh/lossless/hires/jymaster */
+    fun songUrl(id: Long, level: String = "exhigh"): String? {
+        val j = get("/api/song/enhance/player/url?ids=%5B$id%5D&br=320000&level=$level")
         val d = j.optJSONArray("data") ?: return null
         val url = d.optJSONObject(0)?.optString("url") ?: ""
         return url.ifBlank { null }
@@ -149,5 +156,176 @@ object NetEase {
         }
         out.sortBy { it.timeMs }
         return out
+    }
+
+    // ------------------------------------------------------------------ 登录
+
+    /** 1) 拿登录二维码的 unikey → 二维码内容为 https://music.163.com/login?codekey=<key> */
+    fun qrUnikey(): String {
+        val j = get("/api/login/qrcode/unikey?type=1", withCookie = false)
+        return j.optString("unikey")
+    }
+
+    /** 2) 轮询扫码结果：800 过期，801 等待扫码，802 已扫码待确认，803 成功（同时带上 Set-Cookie）。 */
+    fun qrPoll(key: String): QrPoll {
+        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=1&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 12000; readTimeout = 15000
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+        }
+        try {
+            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val j = JSONObject(text)
+            val code = j.optInt("code")
+            var cookie = ""
+            if (code == 803) {
+                val set = conn.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value }
+                val sb = StringBuilder()
+                for (line in set) for (part in line.split(";")) {
+                    val kv = part.trim()
+                    if (kv.startsWith("MUSIC_U=") || kv.startsWith("__csrf=") || kv.startsWith("NMTID=")) {
+                        if (sb.isNotEmpty()) sb.append("; "); sb.append(kv)
+                    }
+                }
+                cookie = sb.toString()
+            }
+            return QrPoll(code, optString(j, "message"), optString(j, "nickname"), optString(j, "avatarUrl"), cookie)
+        } finally { conn.disconnect() }
+    }
+
+    /** 3) 登录成功后拿 Set-Cookie 里的 MUSIC_U。有些实现从 qrPoll 的响应头拿，这里从 /api/nuser/account/get 验证。 */
+    fun accountGet(): UserProfile? {
+        val j = get("/api/nuser/account/get")
+        val p = j.optJSONObject("profile") ?: return null
+        return UserProfile(
+            uid = p.optLong("userId"),
+            nickname = p.optString("nickname"),
+            avatar = p.optString("avatarUrl"),
+            vipLevel = p.optInt("vipType"),
+        )
+    }
+
+    /** Cookie 登录：粘贴 MUSIC_U=... 或整段 cookie。code 里已经带了 cookie 之后调 account.get()。 */
+    fun cookieFromLogin(key: String): String {
+        // 扫码成功后调 /api/login/qrcode/client/login，响应头 Set-Cookie 里带 MUSIC_U。
+        val url = java.net.URL(BASE + "/api/login/qrcode/client/login?type=1&key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 12000; readTimeout = 15000
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+        }
+        try {
+            conn.inputStream.use { it.readBytes() }
+            val set = conn.headerFields.entries.firstOrNull { it.key?.equals("Set-Cookie", true) == true }?.value ?: emptyList()
+            val sb = StringBuilder()
+            for (line in set) {
+                for (part in line.split(";")) {
+                    val kv = part.trim()
+                    if (kv.startsWith("MUSIC_U=") || kv.startsWith("__csrf=") || kv.startsWith("NMTID=")) {
+                        if (sb.isNotEmpty()) sb.append("; ")
+                        sb.append(kv)
+                    }
+                }
+            }
+            return sb.toString()
+        } finally { conn.disconnect() }
+    }
+
+    // ------------------------------------------------------------ 用户与歌单
+
+    /** 我的歌单（创建的 + 收藏的）。 */
+    fun userPlaylists(uid: Long): List<PlaylistInfo> {
+        val j = get("/api/user/playlist?uid=$uid&limit=100&offset=0")
+        val arr = j.optJSONArray("playlist") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val p = arr.optJSONObject(i) ?: return@mapNotNull null
+            val creator = p.optJSONObject("creator")
+            PlaylistInfo(
+                id = p.optLong("id"),
+                name = optString(p, "name"),
+                cover = optString(p, "coverImgUrl"),
+                trackCount = p.optInt("trackCount"),
+                playCount = p.optLong("playCount"),
+                own = creator?.optLong("userId") == uid,
+                specialType = p.optInt("specialType"),
+            )
+        }
+    }
+
+    /** 会员信息 → MemberPlan 列表（黑胶SVIP / 黑胶VIP / 音乐包）。 */
+    fun vipInfo(uid: Long): List<MemberPlan> {
+        val j = runCatching { get("/api/music-vip-membership/front/vip/info?userId=$uid") }.getOrNull() ?: return emptyList()
+        val d = j.optJSONObject("data") ?: return emptyList()
+        val now = d.optLong("now")
+        val out = ArrayList<MemberPlan>()
+        val lvl = d.optInt("redVipLevel")
+        for ((name, key) in listOf("黑胶SVIP" to "redplus", "黑胶VIP" to "associator", "音乐包" to "musicPackage")) {
+            val plan = d.optJSONObject(key) ?: continue
+            val expire = plan.optLong("expireTime")
+            if (expire > now) out.add(MemberPlan(name, plan.optInt("vipLevel").takeIf { it > 0 } ?: lvl, expire))
+        }
+        return out
+    }
+
+    /** 我喜欢的音乐（liked 列表）。 */
+    fun likedIds(uid: Long): List<Long> {
+        val j = get("/api/song/like/get?uid=$uid")
+        val arr = j.optJSONArray("ids") ?: return emptyList()
+        return (0 until arr.length()).map { arr.optLong(it) }
+    }
+
+    /** 批量拿歌曲详情（id 列表 → Track）。 */
+    fun songsByIds(ids: List<Long>): List<Track> {
+        if (ids.isEmpty()) return emptyList()
+        val out = ArrayList<Track>(ids.size)
+        ids.chunked(200).forEach { chunk ->
+            val arr = "%5B" + chunk.joinToString(",") + "%5D"
+            val j = get("/api/song/detail?ids=$arr")
+            val songs = j.optJSONArray("songs") ?: return@forEach
+            for (i in 0 until songs.length()) out.add(trackFromOld(songs.getJSONObject(i)))
+        }
+        return out
+    }
+
+    /** 歌单详情（含封面等）。 */
+    fun playlistInfo(id: Long): PlaylistInfo? {
+        val j = get("/api/playlist/detail?id=$id")
+        val r = j.optJSONObject("result") ?: return null
+        return PlaylistInfo(
+            id = r.optLong("id"), name = optString(r, "name"), cover = optString(r, "coverImgUrl"),
+            trackCount = r.optInt("trackCount"), playCount = r.optLong("playCount"), own = false,
+        )
+    }
+
+    // ------------------------------------------------------------ 搜索相关
+
+    /** 搜索建议（自动补全）。 */
+    fun searchSuggest(query: String): List<String> {
+        val q = java.net.URLEncoder.encode(query, "UTF-8")
+        val j = runCatching { get("/api/search/suggest/web?s=$q") }.getOrNull() ?: return emptyList()
+        val r = j.optJSONObject("result") ?: return emptyList()
+        val out = ArrayList<String>()
+        r.optJSONArray("songs")?.let { a -> for (i in 0 until minOf(a.length(), 5)) out.add(a.optJSONObject(i)?.optString("name") ?: "") }
+        r.optJSONArray("artists")?.let { a -> for (i in 0 until minOf(a.length(), 3)) out.add(a.optJSONObject(i)?.optString("name") ?: "") }
+        r.optJSONArray("playlists")?.let { a -> for (i in 0 until minOf(a.length(), 3)) out.add(a.optJSONObject(i)?.optString("name") ?: "") }
+        return out.filter { it.isNotBlank() }.distinct().take(8)
+    }
+
+    /** 热搜榜。 */
+    fun hotSearch(): List<String> {
+        val j = runCatching { get("/api/search/hot?type=1111") }.getOrNull() ?: return emptyList()
+        val arr = j.optJSONObject("result")?.optJSONArray("hots") ?: return emptyList()
+        return (0 until minOf(arr.length(), 12)).mapNotNull { arr.optJSONObject(it)?.optString("first")?.takeIf { s -> s.isNotBlank() } }
+    }
+
+    /** 猜你喜欢 / 个性化推荐歌单。 */
+    fun personalizedPlaylists(limit: Int = 6): List<PickPlaylist> {
+        val j = get("/api/personalized/playlist?limit=$limit")
+        val arr = j.optJSONArray("result") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            PickPlaylist(o.optLong("id"), o.optString("name"), o.optString("picUrl"), o.optLong("playCount"))
+        }
     }
 }

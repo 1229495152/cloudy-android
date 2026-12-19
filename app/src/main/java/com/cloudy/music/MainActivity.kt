@@ -15,15 +15,21 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import com.cloudy.music.ui.CloudyApp
 import com.cloudy.music.ui.DonateScreen
+import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
+import com.cloudy.music.ui.PlaylistScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.init(this)
         enableEdgeToEdge()
         setContent { Root() }
     }
@@ -31,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Root() {
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Account.boot() } }
+
     Box(Modifier.fillMaxSize()) {
         CloudyApp()
 
@@ -60,5 +68,12 @@ private fun Root() {
             else fadeOut(tween(MotionTokens.LEAVE)) +
                 scaleOut(tween(MotionTokens.LEAVE), targetScale = 0.96f),
         ) { DonateScreen(onClose = { UI.donateOpen = false }) }
+
+        // 登录对话框（扫码 / Cookie）
+        if (UI.loginDialogOpen) LoginDialog(onClose = { UI.loginDialogOpen = false })
+
+        // 歌单 / 我喜欢的音乐 曲目页
+        val pref = UI.playlistOpen
+        if (pref != null) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
     }
 }
