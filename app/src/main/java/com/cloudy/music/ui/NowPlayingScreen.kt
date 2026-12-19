@@ -191,14 +191,14 @@ private fun NowPlayingLandscape(t: Track, tint: Color, onClose: () -> Unit) {
 
 /** 封面：加载完淡入（Cloudy 的 loadedIn）。 */
 @Composable
-private fun CoverImageFade(url: String, size: Dp, corner: Int) {
+internal fun CoverImageFade(url: String, size: Dp, corner: Int) {
     val a = remember(url) { Animatable(0f) }
     LaunchedEffect(url) { a.animateTo(1f, tween(MotionTokens.FADE, easing = MotionTokens.ease)) }
     Box(Modifier.graphicsLayer { alpha = 0.35f + 0.65f * a.value }) { CoverImage(url, size, corner) }
 }
 
 @Composable
-private fun LyricsView(lineIdx: Int, listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier, big: Int) {
+internal fun LyricsView(lineIdx: Int, listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier, big: Int) {
     val lyric = Player.lyric
     if (lyric == null || lyric.lines.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) { Label("暂无歌词", 14, color = Color.White.copy(alpha = 0.5f)) }

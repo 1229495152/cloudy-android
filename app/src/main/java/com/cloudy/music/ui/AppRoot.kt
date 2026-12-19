@@ -10,6 +10,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -37,8 +38,15 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import android.app.Activity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,25 +68,52 @@ import com.cloudy.music.UI
 @Composable
 fun CloudyApp() {
     val palette = if (UI.dark) DarkPalette else LightPalette
+    val ctx = LocalContext.current
+    val view = LocalView.current
     CompositionLocalProvider(LocalCloudyPalette provides palette) {
         ThemeRevealHost {
             BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
                 val wide = maxWidth > maxHeight
-                if (wide) {
-                    // 横屏：左侧导航栏（像桌面版 Cloudy 的侧栏），内容占右边
-                    Row(Modifier.fillMaxSize()) {
-                        SideRail(Modifier.width(84.dp).fillMaxHeight())
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
-                            PageHost(Modifier.fillMaxSize())
-                            MiniPlayerBar(Modifier.align(Alignment.BottomCenter))
+
+                // 横屏 = 车载沉浸模式：隐藏系统栏（状态栏/导航栏），划边缘可临时呼出；竖屏恢复。
+                DisposableEffect(wide) {
+                    val window = (ctx as? Activity)?.window
+                    val ctrl = window?.let { WindowCompat.getInsetsController(it, view) }
+                    if (window != null && ctrl != null) {
+                        if (wide) {
+                            WindowCompat.setDecorFitsSystemWindows(window, false)
+                            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            ctrl.hide(WindowInsetsCompat.Type.systemBars())
+                        } else {
+                            ctrl.show(WindowInsetsCompat.Type.systemBars())
                         }
                     }
-                } else {
-                    Box(Modifier.fillMaxSize()) {
-                        PageHost(Modifier.fillMaxSize())
-                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                            MiniPlayerBar()
-                            BottomNav()
+                    onDispose {
+                        if (window != null) WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
+
+                // 竖屏/横屏之间切换用淡入 + 轻微缩放（动效关则直接切）
+                AnimatedContent(
+                    targetState = wide,
+                    transitionSpec = {
+                        if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
+                        else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
+                            scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.97f) togetherWith
+                            fadeOut(tween(MotionTokens.LEAVE))
+                    },
+                    label = "orientationMode",
+                ) { isWide ->
+                    if (isWide) {
+                        // 横屏：超级沉浸车载模式（歌单侧栏 + 封面 + 歌词，没有其他元素）
+                        CarModeScreen()
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
+                            PageHost(Modifier.fillMaxSize())
+                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                                MiniPlayerBar()
+                                BottomNav()
+                            }
                         }
                     }
                 }
