@@ -1,9 +1,14 @@
 package com.cloudy.music
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -45,8 +50,25 @@ object Player {
 
     private var tickJob: kotlinx.coroutines.Job? = null
 
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && playing) {
+                toggle()
+            }
+        }
+    }
+
     fun init(ctx: Context) {
-        if (appContext == null) appContext = ctx.applicationContext
+        if (appContext == null) {
+            appContext = ctx.applicationContext
+            runCatching {
+                ContextCompat.registerReceiver(
+                    appContext!!, noisyReceiver,
+                    IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }
+        }
     }
 
     fun setQueue(list: List<Track>, start: Int) {
@@ -65,6 +87,7 @@ object Player {
         durationMs = t.durationMs
         playing = true
         prepared = false
+        PlaybackService.update(ctx, t, true)
         try { exo?.release() } catch (_: Exception) {}
         exo = null
         startTick()
@@ -80,6 +103,7 @@ object Player {
                 if (url == null) {
                     toast = "这首暂时拿不到播放地址（VIP 或版权受限）"
                     playing = false
+                    PlaybackService.update(ctx, t, false)
                     android.util.Log.w(TAG, "no url for id=${t.id} ${t.name}")
                     return@launch
                 }
@@ -134,6 +158,7 @@ object Player {
                 .setReadTimeoutMs(20000)
             val p = ExoPlayer.Builder(ctx)
                 .setAudioAttributes(attrs, true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(http))
                 .build()
             exo = p
@@ -144,6 +169,7 @@ object Player {
                             prepared = true
                             if (p.duration != C.TIME_UNSET && p.duration > 0) durationMs = p.duration
                             p.playWhenReady = playing
+                            PlaybackService.update(ctx, t, playing)
                             android.util.Log.d(TAG, "ready duration=${p.duration} playing=$playing")
                         }
                         Player.STATE_ENDED -> onTrackEnded()
@@ -158,6 +184,7 @@ object Player {
                 override fun onPlayerError(error: PlaybackException) {
                     prepared = false
                     playing = false
+                    PlaybackService.update(ctx, current, false)
                     toast = "播放失败：${error.errorCodeName}"
                     android.util.Log.w(TAG, "exo error ${error.errorCodeName} msg=${error.message} cause=${error.cause?.message}")
                 }
@@ -177,6 +204,7 @@ object Player {
         } catch (e: Exception) {
             prepared = false
             playing = false
+            PlaybackService.update(ctx, t, false)
             toast = "播放失败：${e.message}"
             android.util.Log.w(TAG, "startPlayer failed: ${e.message}")
         }
@@ -207,6 +235,7 @@ object Player {
         }
         // ExoPlayer 在缓冲/未准备好时也可以先把 playWhenReady 改好；准备好后自动按它播或停。
         playing = !playing
+        appContext?.let { PlaybackService.update(it, current, playing) }
         try {
             p.playWhenReady = playing
             android.util.Log.d(TAG, if (playing) "resumed" else "paused")
@@ -244,7 +273,10 @@ object Player {
             PlayMode.REPEAT_ALL -> playAt((index + 1) % queue.size)
             PlayMode.ORDER -> {
                 if (index < queue.size - 1) playAt(index + 1)
-                else { playing = false; positionMs = durationMs; try { exo?.pause() } catch (_: Exception) {} }
+                else {
+                    playing = false; positionMs = durationMs; try { exo?.pause() } catch (_: Exception) {}
+                    appContext?.let { PlaybackService.update(it, current, false) }
+                }
             }
         }
     }

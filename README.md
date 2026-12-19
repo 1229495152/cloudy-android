@@ -1,6 +1,6 @@
 # Cloudy 安卓版（CloudyAndroid）
 
-**作者：白菜不是Cabbage** · v2.1.7
+**作者：白菜不是Cabbage** · v2.1.8
 
 按 [nya-owo/cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0，`main` @ `6bda1e17`）的源码
 重写的 Android 原生客户端。原项目是 Go + MyGo 自绘界面的桌面客户端，本工程用 Kotlin +
@@ -10,6 +10,25 @@ Jetpack Compose 复刻它的核心功能、公开接口和那套动效令牌，�
 > 本工程是 Cloudy 的**非官方衍生作品**，遵循 AGPL-3.0。原项目版权归 nya-owo 所有。
 > 图标来自原仓库 `resources/icon.png`（AGPL-3.0）。本工程与网易云音乐官方无关，
 > 音乐版权归各权利人所有。
+
+## v2.1.8 新增（跨 ROM 兼容性增强）
+
+- **播放前台服务**：新增 `PlaybackService`（`foregroundServiceType="mediaPlayback"`），播放时显示常驻通知（上一首 / 播放暂停 / 下一首），暂停/切歌/结束同步更新；回到桌面或锁屏后进程不再被系统当后台服务回收
+- **锁屏联网播放**：ExoPlayer 开启 `setWakeMode(C.WAKE_MODE_NETWORK)` 并声明 `WAKE_LOCK` 权限
+- **拔耳机自动暂停**：注册 `ACTION_AUDIO_BECOMING_NOISY` 广播接收器
+- **桌面歌词前台化**：`DeskLyricService` 改为前台服务（`specialUse` + 常驻通知），Android 14+ 后台不被停；悬浮窗权限请求失败时回退到应用详情页
+- **通知权限**：Android 13+ 首次启动申请 `POST_NOTIFICATIONS`（播放通知 / 桌面歌词通知需要）
+- **设置 → 后台与兼容**：列出各 ROM 的后台保活路径（小米省电策略、ColorOS 应用耗电管理、OriginOS 后台耗电管理、荣耀/华为应用启动管理）并附「应用设置」快捷入口
+- 红米 K60 Pro 实测：播放后 `PlaybackService` 为前台服务（foregroundId=1001，type mediaPlayback，通知 3 个按钮）；按 HOME 12 秒后进程存活、服务仍在前台；开启桌面歌词后 `DeskLyricService` 运行并出现 `TYPE_APPLICATION_OVERLAY` 窗口
+
+### 跨 ROM 兼容性说明（未实机部分为 API / ROM 行为脑测）
+
+- **高刷新率**：`preferredDisplayModeId + preferredRefreshRate` 为 Android 标准 API，ColorOS / OriginOS / MagicOS 一般不拦截；若系统开了「省电模式」「智能刷新率」或「应用刷新率」白名单，系统会把应用压回 60Hz，这是 ROM 设置层行为，应用侧只能申请
+- **全面屏 / 手势小白条**：`WindowInsetsControllerCompat.hide(systemBars/navigationBars/statusBars)` + 旧版 `IMMERSIVE_STICKY` 标志 + 500/1500ms 延迟再隐藏 + 窗口重获焦点时再应用，覆盖 ColorOS / OriginOS / MagicOS 常见的「下拉通知后弹回」「触摸边缘后弹回」；部分 ROM 强制常显手势条时需系统设置里关闭「手势指示条」
+- **后台播放**：ColorOS 电池→应用耗电管理→允许后台活动；OriginOS 电池→后台耗电管理→允许后台高耗电；MagicOS/HarmonyOS 应用启动管理→手动管理；Flyme/One UI 类似。前台服务 + 通知是跨 ROM 最通用的保活方式
+- **桌面歌词悬浮窗**：需要「显示在其他应用上层 / 悬浮窗」权限；小米系还需打开「后台弹出界面」，ColorOS/OriginOS 部分版本有同样的后台弹出限制
+- **HarmonyOS NEXT（5.x）不兼容 Android APK**；鸿蒙 2/3/4 及荣耀 MagicOS 为 Android 兼容层，可安装
+- 当前 `minSdk 31`（Android 12+），更老的 Android 版本无法安装
 
 ## v2.1.7 新增
 

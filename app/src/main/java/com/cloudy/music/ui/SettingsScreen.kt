@@ -181,6 +181,27 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         }
         Spacer(Modifier.height(8.dp))
 
+        // 后台与兼容
+        section("后台与兼容")
+        card {
+            SettingsRow(
+                "后台播放 / 保活",
+                "小米/红米 省电策略→无限制 · OPPO/一加/realme ColorOS 电池→应用耗电管理→允许后台活动 · vivo/iQOO OriginOS 电池→后台耗电管理→允许后台高耗电 · 荣耀/华为 应用启动管理→手动管理",
+            ) {
+                PressableCapsule(onClick = {
+                    runCatching {
+                        ctx.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + ctx.packageName),
+                            )
+                        )
+                    }
+                }) { Label("应用设置", 13, FontWeight.SemiBold, p.accent) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
         // 支持与关于
         section("支持与关于")
         card {
@@ -190,7 +211,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.7 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.8 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 }

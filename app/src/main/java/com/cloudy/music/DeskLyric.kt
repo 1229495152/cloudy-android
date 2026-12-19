@@ -35,13 +35,28 @@ object DeskLyric {
     fun requestPermission(ctx: Context) {
         val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(i)
+        try {
+            ctx.startActivity(i)
+        } catch (_: Exception) {
+            // 个别 ROM 没有悬浮窗设置页，退回应用详情页让用户手动开权限
+            runCatching {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
     }
 
     fun start(ctx: Context) {
         Data.current = ctx.applicationContext
         if (!canDraw(ctx)) return
-        ctx.applicationContext.startService(Intent(ctx, DeskLyricService::class.java))
+        val app = ctx.applicationContext
+        runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(
+                app, Intent(app, DeskLyricService::class.java),
+            )
+        }
         enabled = true
         UI.desktopLyric = true
     }
@@ -73,6 +88,7 @@ class DeskLyricService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        ensureChannel()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val v = DeskLyricView(this)
         view = v
@@ -89,14 +105,57 @@ class DeskLyricService : Service() {
         }
         params = lp
         wm?.addView(v, lp)
+        startForegroundCompat()
         handler.post(tick)
+    }
+
+    private fun ensureChannel() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val ch = android.app.NotificationChannel(
+            CHANNEL_ID, "桌面歌词", android.app.NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "桌面悬浮歌词运行中"
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun startForegroundCompat() {
+        val open = android.app.PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notif = androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("桌面歌词")
+            .setContentText("悬浮歌词正在显示，点按返回 Cloudy")
+            .setContentIntent(open)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIF_ID, notif,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
         view?.let { runCatching { wm?.removeView(it) } }
         view = null
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "cloudy_desk_lyric"
+        const val NOTIF_ID = 1002
     }
 
     inner class DeskLyricView(ctx: Context) : View(ctx) {
