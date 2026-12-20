@@ -85,6 +85,12 @@ object UI {
     var carFmShow by mutableStateOf(true)
     /** 横屏歌单栏挑选页。 */
     var carPlaylistPickerOpen by mutableStateOf(false)
+    /** 当前是否处于车载模式（首页右上角按钮手动进入，或横屏自动开关触发）。 */
+    var carMode by mutableStateOf(false)
+    /** 设置：横屏自动打开车载模式（默认关闭，关闭时需从首页按钮手动进入）。 */
+    var landscapeAutoCar by mutableStateOf(false)
+    /** 本次车载模式是否由「横屏自动打开」触发：转回竖屏 / 关掉开关时自动退出，手动退出不重入。 */
+    var carAutoEntered by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */
     var orientationAnimating by mutableStateOf(false)
 
@@ -95,6 +101,14 @@ object UI {
     var revealOrigin by mutableStateOf<Offset?>(null)
     var revealToDark by mutableStateOf<Boolean?>(null)
 }
+
+/** 车载/横屏完整播放页里大封面的位置，点新歌的果冻方块飞向它。 */
+object CarGeom {
+    var cover by mutableStateOf<Rect?>(null)
+}
+
+/** 主力版专属：点新歌后先弹出一个液态玻璃小方块（果冻质感）飞入迷你播放器，落位后才真正切歌。 */
+data class JellyCue(val queue: List<Track>, val index: Int, val track: Track, val seq: Long)
 
 /** 热评缓存：横竖屏来回切时不再重新拉取/闪空，头像也能从封面内存缓存直接命中。 */
 object CommentCache {

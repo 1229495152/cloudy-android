@@ -74,11 +74,65 @@ fun NowPlayingScreen(closing: Boolean = false, skipIntro: Boolean = false, onClo
         if (maxHeight > maxWidth * 1.2f) {
             NowPlayingPortrait(t, tint, onClose, closing, onClosed, skipIntro)
         } else {
-            Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
-                Backdrop(UI.backdrop, tint, Player.playing)
-                NowPlayingLandscape(t, tint, onClose)
-            }
+            // 横屏：界面复用「车载模式」（歌单条 + 封面 + 歌词），
+            // 展开/收起沿用竖屏同样的「从迷你播放条位置揭示全屏」动画。
+            NowPlayingLandscapeReveal(closing, onClose, onClosed)
         }
+    }
+}
+
+/**
+ * 横屏播放页的展开/收起动画：
+ * 以迷你播放条在根布局里的矩形为起点，圆角揭示窗口逐渐放大到全屏（内容随之前 20% 行程淡入）；
+ * 收起时反向缩回迷你条位置，动画结束后再移除覆盖层。
+ */
+@Composable
+private fun NowPlayingLandscapeReveal(
+    closing: Boolean,
+    onClose: () -> Unit,
+    onClosed: () -> Unit,
+) {
+    val progress = remember { Animatable(0f) }
+    val bar = MiniGeom.bar
+    LaunchedEffect(Unit) {
+        if (UI.motion == MotionLevel.OFF) progress.snapTo(1f)
+        else progress.animateTo(1f, tween(430, easing = MotionTokens.ease))
+    }
+    LaunchedEffect(closing) {
+        if (closing) {
+            if (UI.motion == MotionLevel.OFF) progress.snapTo(0f)
+            else progress.animateTo(0f, tween(300, easing = MotionTokens.ease))
+            onClosed()
+        }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .drawWithContent {
+                val p = progress.value.coerceIn(0f, 1f)
+                if (bar != null && p < 1f) {
+                    val cw = size.width
+                    val ch = size.height
+                    val q = 1f - p
+                    val l = bar.left * q
+                    val t = bar.top * q
+                    val r = cw * p + bar.right * q
+                    val bt = ch * p + bar.bottom * q
+                    val rad = 20.dp.toPx() * q
+                    val rect = Rect(l, t, r.coerceAtLeast(l + 0.01f), bt.coerceAtLeast(t + 0.01f))
+                    val path = Path().apply {
+                        addRoundRect(RoundRect(rect, CornerRadius(rad, rad)))
+                    }
+                    clipPath(path) { this@drawWithContent.drawContent() }
+                } else {
+                    this@drawWithContent.drawContent()
+                }
+            }
+            .graphicsLayer {
+                val p = progress.value.coerceIn(0f, 1f)
+                alpha = (p / 0.2f).coerceIn(0f, 1f)
+            }
+    ) {
+        CarModeScreen(onExit = onClose, exitLabel = "收起播放页")
     }
 }
 
@@ -554,65 +608,6 @@ private fun CommentPreviewCard(c: HotComment, onClick: () -> Unit) {
 private fun fmtLiked(n: Int): String = when {
     n >= 10000 -> "%.1f万".format(n / 10000f)
     else -> n.toString()
-}
-
-/* ------------------------------------------------------------------ 横屏 */
-
-@Composable
-private fun NowPlayingLandscape(t: Track, tint: Color, onClose: () -> Unit) {
-    val lyric = Player.lyric
-    val lineIdx = lyric?.indexAt(Player.positionMs) ?: -1
-    val listState = rememberLazyListState()
-    LaunchedEffect(lineIdx) { if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0)) }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val h = maxHeight
-        val coverSize: Dp = minOf(h * 0.46f, 300.dp, maxWidth * 0.30f)
-        Row(Modifier.fillMaxSize().padding(top = 22.dp, bottom = 18.dp, start = 36.dp, end = 30.dp)) {
-            // 左列：封面 + 歌名 + 进度 + 控制
-            Column(Modifier.width(coverSize + 24.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
-                        modifier = Modifier.size(28.dp).clickable { onClose() })
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(22.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                CoverImageFade(t.cover, coverSize, Corners.pane)
-                Spacer(Modifier.height(12.dp))
-                Column(Modifier.fillMaxWidth()) {
-                    Label(t.name, 20, FontWeight.Bold, Color.White, letterSpacing = (-0.3).sp)
-                    Spacer(Modifier.height(2.dp))
-                    Label(t.artists, 12, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f))
-                }
-                Spacer(Modifier.weight(1f))
-                ProgressBar(Player.positionMs, Player.durationMs, onSeek = { Player.seekTo(it) })
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Shuffle, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.SkipPrevious, "上一首", tint = Color.White,
-                        modifier = Modifier.size(30.dp).clickable { Player.prev() })
-                    Spacer(Modifier.width(14.dp))
-                    Box(
-                        Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable { Player.toggle() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停",
-                            tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Icon(Icons.Rounded.SkipNext, "下一首", tint = Color.White,
-                        modifier = Modifier.size(30.dp).clickable { Player.next() })
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.Repeat, null, tint = Color.White.copy(0.55f), modifier = Modifier.size(20.dp))
-                }
-            }
-            Spacer(Modifier.width(30.dp))
-            // 右列：歌词
-            LyricsView(lineIdx, listState, Modifier.weight(1f).fillMaxHeight(), big = 24)
-        }
-    }
 }
 
 /* ------------------------------------------------------------- 共同小件 */

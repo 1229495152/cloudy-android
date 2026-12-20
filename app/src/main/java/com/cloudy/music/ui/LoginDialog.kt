@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.Account
@@ -127,83 +128,129 @@ fun LoginDialog(onClose: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(enabled = true) { }, contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.width(330.dp).clip(RoundedCornerShape(Corners.dialog.dp)).background(p.pane).padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val shape = RoundedCornerShape(Corners.dialog.dp)
+
+    @Composable fun DialogTitle() {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label(if (cookieMode) "Cookie 登录" else "扫码登录", 19, FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.Close, "关闭", tint = p.muted, modifier = Modifier.size(22.dp).clickable { UI.loginDialogOpen = false; onClose() })
+        }
+    }
+
+    @Composable fun StatusLabel() {
+        when {
+            state == 803 -> Label("登录成功，欢迎回来 ${Account.profile?.nickname ?: ""}", 13, color = p.accent)
+            state == 802 -> Label("扫描成功 · 请在手机上点确认登录 · ${scanner.ifBlank { "" }}", 13, color = p.accent)
+            state == 800 -> Label("二维码已过期，请刷新", 13, color = p.muted)
+            else -> Label("打开网易云音乐 App，扫一扫登录", 12, color = p.muted)
+        }
+    }
+
+    @Composable fun QrBox(size: Dp) {
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(Corners.card.dp)).background(Color.White),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label(if (cookieMode) "Cookie 登录" else "扫码登录", 19, FontWeight.Bold, modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.Close, "关闭", tint = p.muted, modifier = Modifier.size(22.dp).clickable { UI.loginDialogOpen = false; onClose() })
+            val img = qr
+            if (img != null && state != 800) {
+                Image(bitmap = img, contentDescription = "登录二维码", modifier = Modifier.size(size - 16.dp))
+            } else {
+                Label(if (state == 800) "点「刷新二维码」" else "生成二维码中…", 12, color = Color(0xFF666666))
             }
-            Spacer(Modifier.height(6.dp))
-
-            if (cookieMode) {
-                Label("在浏览器登录 music.163.com，从开发者工具复制 Cookie 里的 MUSIC_U，粘贴到下面", 12, color = p.muted, maxLines = 4)
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(Corners.card.dp)).background(p.hover).padding(10.dp)) {
-                    BasicTextField(
-                        value = cookieText, onValueChange = { cookieText = it },
-                        textStyle = TextStyle(color = p.text, fontSize = 12.sp, fontFamily = CloudySans), cursorBrush = SolidColor(p.accent),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (cookieText.isEmpty()) Label("MUSIC_U=… 或整段 Cookie", 12, color = p.faint)
-                }
-                Spacer(Modifier.height(8.dp))
-                if (error != null) Label(error!!, 12, color = Color(0xFFF45058))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Label("返回扫码登录", 12, color = p.muted, modifier = Modifier.clickable { cookieMode = false; error = null })
-                    Spacer(Modifier.weight(1f))
-                    PressableCapsule(onClick = { if (!busy) scope.launch { loginWithCookie(cookieText) } }) {
-                        Label(if (busy) "登录中…" else "登录", 13, FontWeight.SemiBold, p.accent)
+            if (state == 802 || state == 803) {
+                Box(Modifier.fillMaxSize().background(Color(0xE6FFFFFF)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (scannerAvatar.isNotBlank()) CoverImage(scannerAvatar, 64.dp, 32)
+                        Spacer(Modifier.height(6.dp))
+                        Label(scanner.ifBlank { "已扫描" }, 14, FontWeight.SemiBold, Color(0xFF1D1D1F))
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Label("Cookie 等同于账号密码，不要发给任何人。只存在本机。", 10.5f.toInt(), color = p.faint, maxLines = 3)
-                return@Column
             }
+        }
+    }
 
-            when {
-                state == 803 -> Label("登录成功，欢迎回来 ${Account.profile?.nickname ?: ""}", 13, color = p.accent)
-                state == 802 -> Label("扫描成功 · 请在手机上点确认登录 · ${scanner.ifBlank { "" }}", 13, color = p.accent)
-                state == 800 -> Label("二维码已过期，请刷新", 13, color = p.muted)
-                else -> Label("打开网易云音乐 App，扫一扫登录", 12, color = p.muted)
+    @Composable fun QrActions() {
+        if (error != null) Label(error!!, 12, color = Color(0xFFF45058))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state == 800) {
+                PressableCapsule(onClick = { scope.launch { startQr() } }) { Label("刷新二维码", 12, FontWeight.SemiBold, p.accent) }
+                Spacer(Modifier.width(10.dp))
             }
-            Spacer(Modifier.height(12.dp))
+            Label("没有手机 App？使用 Cookie 登录", 12, color = p.muted, modifier = Modifier.clickable { cookieMode = true; error = null })
+        }
+        Spacer(Modifier.height(4.dp))
+        Label("登录后，每日推荐与歌单将根据你的口味生成", 11, color = p.faint)
+    }
 
-            Box(
-                Modifier.size(212.dp).clip(RoundedCornerShape(Corners.card.dp)).background(Color.White),
-                contentAlignment = Alignment.Center,
+    @Composable fun CookiePanel() {
+        Spacer(Modifier.height(6.dp))
+        Label("在浏览器登录 music.163.com，从开发者工具复制 Cookie 里的 MUSIC_U，粘贴到下面", 12, color = p.muted, maxLines = 4)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(Corners.card.dp)).background(p.hover).padding(10.dp)) {
+            BasicTextField(
+                value = cookieText, onValueChange = { cookieText = it },
+                textStyle = TextStyle(color = p.text, fontSize = 12.sp, fontFamily = CloudySans), cursorBrush = SolidColor(p.accent),
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (cookieText.isEmpty()) Label("MUSIC_U=… 或整段 Cookie", 12, color = p.faint)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (error != null) Label(error!!, 12, color = Color(0xFFF45058))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("返回扫码登录", 12, color = p.muted, modifier = Modifier.clickable { cookieMode = false; error = null })
+            Spacer(Modifier.weight(1f))
+            PressableCapsule(onClick = { if (!busy) scope.launch { loginWithCookie(cookieText) } }) {
+                Label(if (busy) "登录中…" else "登录", 13, FontWeight.SemiBold, p.accent)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Label("Cookie 等同于账号密码，不要发给任何人。只存在本机。", 10.5f.toInt(), color = p.faint, maxLines = 3)
+    }
+
+    // 横屏（含 1920×720 车机）高度很短：扫码模式改为「二维码在左、文案和按钮在右」的横向排版，
+    // Cookie 模式加宽输入框，避免竖排弹窗被屏幕上下裁掉。
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color(0x99000000)).clickable(enabled = true) { },
+        contentAlignment = Alignment.Center,
+    ) {
+        val wide = maxWidth > maxHeight
+        val pad = if (wide) 18.dp else 22.dp
+        if (cookieMode) {
+            Column(
+                Modifier.width(if (wide) 520.dp else 330.dp).clip(shape).background(p.pane).padding(pad),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val img = qr
-                if (img != null && state != 800) {
-                    Image(bitmap = img, contentDescription = "登录二维码", modifier = Modifier.size(196.dp).then(
-                        if (state == 802 || state == 803) Modifier.then(Modifier) else Modifier
-                    ))
-                } else {
-                    Label(if (state == 800) "点「刷新二维码」" else "生成二维码中…", 12, color = Color(0xFF666666))
-                }
-                if (state == 802 || state == 803) {
-                    Box(Modifier.fillMaxSize().background(Color(0xE6FFFFFF)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (scannerAvatar.isNotBlank()) CoverImage(scannerAvatar, 64.dp, 32)
-                            Spacer(Modifier.height(6.dp))
-                            Label(scanner.ifBlank { "已扫描" }, 14, FontWeight.SemiBold, Color(0xFF1D1D1F))
-                        }
-                    }
+                DialogTitle()
+                CookiePanel()
+            }
+        } else if (wide) {
+            Row(
+                Modifier.widthIn(max = 620.dp).fillMaxWidth(0.86f).clip(shape).background(p.pane).padding(pad),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QrBox(168.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    DialogTitle()
+                    Spacer(Modifier.height(8.dp))
+                    StatusLabel()
+                    Spacer(Modifier.height(10.dp))
+                    QrActions()
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            if (error != null) Label(error!!, 12, color = Color(0xFFF45058))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state == 800) {
-                    PressableCapsule(onClick = { scope.launch { startQr() } }) { Label("刷新二维码", 12, FontWeight.SemiBold, p.accent) }
-                    Spacer(Modifier.width(10.dp))
-                }
-                Label("没有手机 App？使用 Cookie 登录", 12, color = p.muted, modifier = Modifier.clickable { cookieMode = true; error = null })
+        } else {
+            Column(
+                Modifier.width(330.dp).clip(shape).background(p.pane).padding(pad),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DialogTitle()
+                Spacer(Modifier.height(6.dp))
+                StatusLabel()
+                Spacer(Modifier.height(12.dp))
+                QrBox(212.dp)
+                Spacer(Modifier.height(10.dp))
+                QrActions()
             }
-            Spacer(Modifier.height(4.dp))
-            Label("登录后，每日推荐与歌单将根据你的口味生成", 11, color = p.faint)
         }
     }
 }

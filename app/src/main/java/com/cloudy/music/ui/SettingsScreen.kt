@@ -1,4 +1,4 @@
-﻿package com.cloudy.music.ui
+package com.cloudy.music.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -36,6 +36,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
     val p = LocalCloudyPalette.current
     var themeCenter by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val act = ctx as? android.app.Activity
+    var rate by remember { mutableStateOf(act?.let { HighRefresh.info(it).current } ?: 60f) }
+    val maxRate = act?.let { HighRefresh.info(it).max } ?: 60f
+    val wideLayout = LocalWideLayout.current
 
     @Composable fun card(content: @Composable ColumnScope.() -> Unit) {
         Column(
@@ -47,12 +51,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         Label(title, 12, FontWeight.SemiBold, p.muted, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp))
     }
 
-    Column(
-        Modifier.fillMaxSize().background(p.bg)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .verticalScroll(rememberScrollState())
-            .padding(top = 32.dp, bottom = 100.dp, start = 16.dp, end = 16.dp),
-    ) {
+    @Composable fun Header() {
         Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 Icon(
@@ -65,9 +64,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             }
             Label("设置", 30, FontWeight.Bold, letterSpacing = (-0.5).sp)
         }
-        Spacer(Modifier.height(6.dp))
+    }
 
-        // 账号
+    @Composable fun AccountSection() {
         section("账号")
         card {
             val prof = com.cloudy.music.Account.profile
@@ -82,9 +81,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
 
-        // 播放与歌词
+    @Composable fun PlaySection() {
         section("播放与歌词")
         card {
             SettingsRow("音质", "标准 / 较高 / 极高 / 无损 / Hi-Res / 超清母带（无损以上为会员音质）") {
@@ -116,9 +115,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 })
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
 
-        // 外观与动效
+    @Composable fun AppearanceSection() {
         section("外观与动效")
         card {
             SettingsRow("深色模式", "深色 / 浅色") {
@@ -147,9 +146,6 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 )
             }
             DividerLine()
-            val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
-            var rate by remember { mutableStateOf(act?.let { HighRefresh.info(it).current } ?: 60f) }
-            val maxRate = act?.let { HighRefresh.info(it).max } ?: 60f
             SettingsRow("高刷新率", "当前 ${rate.toInt()}Hz · 最高 ${maxRate.toInt()}Hz · 跟随屏幕最高刷新率") {
                 SwitchBox(checked = UI.highRefresh, onChange = { on ->
                     UI.highRefresh = on
@@ -158,18 +154,28 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 })
             }
             DividerLine()
-            SettingsRow("全面屏沉浸", "横屏车载模式与播放页隐藏状态栏 / 手势小白条") {
+            SettingsRow("全面屏沉浸", "车载模式与播放页隐藏状态栏 / 手势小白条") {
                 SwitchBox(checked = UI.immersive, onChange = { on ->
                     UI.immersive = on
                     com.cloudy.music.Prefs.putBool("immersive", on)
                 })
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
 
-        // 横屏
-        section("横屏")
+    @Composable fun CarSection() {
+        section("横屏与车载")
         card {
+            SettingsRow(
+                "横屏自动打开车载模式",
+                "默认关闭。关闭时横屏保持普通界面（可登录、设置）；也可随时点首页右上角「车载模式」手动进入",
+            ) {
+                SwitchBox(checked = UI.landscapeAutoCar, onChange = { on ->
+                    UI.landscapeAutoCar = on
+                    com.cloudy.music.Prefs.putBool("landscape_auto_car", on)
+                })
+            }
+            DividerLine()
             SettingsRow(
                 "横屏歌单栏",
                 if (UI.carPlaylistIds.isEmpty()) "当前显示全部歌单" else "已选 ${UI.carPlaylistIds.size} 个歌单",
@@ -179,9 +185,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
 
-        // 后台与兼容
+    @Composable fun BackgroundSection() {
         section("后台与兼容")
         card {
             SettingsRow(
@@ -200,9 +206,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 }) { Label("应用设置", 13, FontWeight.SemiBold, p.accent) }
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
 
-        // 支持与关于
+    @Composable fun AboutSection() {
         section("支持与关于")
         card {
             SettingsRow("打赏作者", "觉得好用？请白菜不是Cabbage 喝杯咖啡") {
@@ -211,7 +217,48 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.8 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.15 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+        if (wideLayout) {
+            // 横屏：两栏布局，各自独立滚动；顶部返回条横跨整屏
+            Column(
+                Modifier.fillMaxSize().then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
+                    .padding(top = 12.dp, bottom = 14.dp, start = 24.dp, end = 24.dp)
+            ) {
+                Header()
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        AccountSection(); Spacer(Modifier.height(8.dp))
+                        PlaySection(); Spacer(Modifier.height(8.dp))
+                        AppearanceSection(); Spacer(Modifier.height(8.dp))
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        CarSection(); Spacer(Modifier.height(8.dp))
+                        BackgroundSection(); Spacer(Modifier.height(8.dp))
+                        AboutSection(); Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 32.dp, bottom = 100.dp, start = 16.dp, end = 16.dp),
+            ) {
+                Header()
+                Spacer(Modifier.height(6.dp))
+                AccountSection(); Spacer(Modifier.height(8.dp))
+                PlaySection(); Spacer(Modifier.height(8.dp))
+                AppearanceSection(); Spacer(Modifier.height(8.dp))
+                CarSection(); Spacer(Modifier.height(8.dp))
+                BackgroundSection(); Spacer(Modifier.height(8.dp))
+                AboutSection(); Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -220,7 +267,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
 private fun SettingsRow(title: String, sub: String, control: @Composable () -> Unit) {
     val p = LocalCloudyPalette.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // 竖屏（窄）时：标题在上、控件另起一行；横屏（宽）时：左右一行
+        // 窄（手机竖屏）时：标题在上、控件另起一行；宽（横屏一栏）时：左右一行
         if (maxWidth < 480.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Label(title, 14, FontWeight.SemiBold)

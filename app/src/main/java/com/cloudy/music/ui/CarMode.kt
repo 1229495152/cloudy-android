@@ -25,16 +25,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -77,7 +79,7 @@ private val builtInLists = listOf(
  * 没有导航栏和迷你播放条；旋转回竖屏回到普通手机界面。
  */
 @Composable
-fun CarModeScreen() {
+fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "退出车载模式") {
     val track = Player.current
     var tint by remember { mutableStateOf(Color(0xFF40465F)) }
     LaunchedEffect(track?.cover) {
@@ -149,9 +151,16 @@ fun CarModeScreen() {
                         list.id == CAR_FM_LIST_ID -> NetEase.fmSongs(fmApi)
                         list.id == -3L -> NetEase.newsong(50)
                         list.kind == 5 -> {
-                            val uid = Account.profile?.uid
-                            if (uid == null) emptyList()
-                            else NetEase.songsByIds(NetEase.likedIds(uid))
+                            // 「我喜欢的音乐」：走账号歌单本身（specialType=5）的曲目列表，
+                            // 顺序与网易云歌单一致；旧的 likedIds + song/detail 接口不保证按收藏时间排序。
+                            val likedId = Account.playlists.firstOrNull { it.specialType == 5 }?.id
+                            if (likedId != null) {
+                                NetEase.playlist(likedId).second
+                            } else {
+                                val uid = Account.profile?.uid
+                                if (uid == null) emptyList()
+                                else NetEase.songsByIds(NetEase.likedIds(uid))
+                            }
                         }
                         else -> NetEase.playlist(list.id).second
                     }
@@ -221,6 +230,14 @@ fun CarModeScreen() {
             )
         }
 
+        // 退出车载模式：左上角悬浮按钮（返回键同样可退出），盖在歌单条上方
+        IconButton(
+            onClick = onExit,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp),
+        ) {
+            Icon(Icons.Rounded.Close, exitLabel, tint = Color.White.copy(alpha = 0.75f))
+        }
+
         // 控制反馈（VIP/版权受限/播放失败）
         val tip = Player.toast
         if (tip != null) {
@@ -263,41 +280,44 @@ private fun CarStage(
         label = "carDetailW",
     )
     val cur = selected
-    val screenH = LocalConfiguration.current.screenHeightDp.dp
-    val coverSize: Dp = minOf(screenH - 190.dp, 300.dp).coerceAtLeast(100.dp)
     val panelModifier = remember { Modifier.width(276.dp).fillMaxHeight() }
     val curSongs = cur?.let { songs[it.id] } ?: emptyList()
     val curLoading = cur != null && songsLoading && songs[cur.id] == null
     val onPlayStable = remember(cur?.id, onPickSong) { { idx: Int -> if (cur != null) onPickSong(cur.id, idx) } }
 
-    Row(modifier) {
-        if (cur != null) {
-            Box(Modifier.width(detailW).fillMaxHeight().clipToBounds()) {
-                CarSongPanel(
-                    list = cur,
-                    songs = curSongs,
-                    loading = curLoading,
-                    onClose = onCloseDetail,
-                    onPlay = onPlayStable,
-                    fmMode = if (cur.id == CAR_FM_LIST_ID) fmMode else null,
-                    onFmMode = if (cur.id == CAR_FM_LIST_ID) onPickFmMode else null,
-                    modifier = panelModifier,
-                )
+    // 用实际布局高度计算封面尺寸（受 MainActivity 的超宽屏密度缩放影响，LocalConfiguration
+    // 的 screenHeightDp 不跟着变，不能再用它算）。
+    BoxWithConstraints(modifier) {
+        val coverSize: Dp = minOf(maxHeight - 190.dp, 300.dp).coerceAtLeast(100.dp)
+        Row(Modifier.fillMaxSize()) {
+            if (cur != null) {
+                Box(Modifier.width(detailW).fillMaxHeight().clipToBounds()) {
+                    CarSongPanel(
+                        list = cur,
+                        songs = curSongs,
+                        loading = curLoading,
+                        onClose = onCloseDetail,
+                        onPlay = onPlayStable,
+                        fmMode = if (cur.id == CAR_FM_LIST_ID) fmMode else null,
+                        onFmMode = if (cur.id == CAR_FM_LIST_ID) onPickFmMode else null,
+                        modifier = panelModifier,
+                    )
+                }
             }
-        }
-        Row(
-            Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val coverModifier = remember { Modifier.weight(0.45f).fillMaxHeight() }
-            val lyricsBoxModifier = remember { Modifier.weight(0.55f).fillMaxHeight() }
-            val lyricsModifier = remember { Modifier.fillMaxSize().padding(horizontal = 10.dp) }
-            CarCenterBlock(track, coverSize, coverModifier)
-            Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
-                CenteredLyrics(
-                    lyricsModifier,
-                    activeSize = 26, nearSize = 17, farSize = 13,
-                )
+            Row(
+                Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val coverModifier = remember { Modifier.weight(0.45f).fillMaxHeight() }
+                val lyricsBoxModifier = remember { Modifier.weight(0.55f).fillMaxHeight() }
+                val lyricsModifier = remember { Modifier.fillMaxSize().padding(horizontal = 10.dp) }
+                CarCenterBlock(track, coverSize, coverModifier)
+                Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
+                    CenteredLyrics(
+                        lyricsModifier,
+                        activeSize = 26, nearSize = 17, farSize = 13,
+                    )
+                }
             }
         }
     }
@@ -315,7 +335,9 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
         verticalArrangement = Arrangement.Center,
     ) {
         if (track != null) {
-            CoverImageFade(track.cover, coverSize, Corners.pane)
+            Box(Modifier.onGloballyPositioned { CarGeom.cover = it.boundsInRoot() }) {
+                CoverImageFade(track.cover, coverSize, Corners.pane)
+            }
             Spacer(Modifier.height(12.dp))
             BasicText(
                 text = buildAnnotatedString {
@@ -350,7 +372,7 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
                     tint = if (liked) Color(0xFFFF6B70) else Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.size(24.dp).clip(CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (!Account.loggedIn) Player.toast = "请先在竖屏模式登录账号"
+                            if (!Account.loggedIn) Player.toast = "请先退出车载模式，在「我的」页登录账号"
                             else scope.launch { Account.toggleLike(track.id) }
                         },
                 )
@@ -397,7 +419,8 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
         } else {
             Box(
                 Modifier.size(coverSize).clip(RoundedCornerShape(Corners.pane.dp))
-                    .background(Color.White.copy(alpha = 0.06f)),
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .onGloballyPositioned { CarGeom.cover = it.boundsInRoot() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -434,7 +457,7 @@ private fun CarPlaylistRail(
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 22.dp, bottom = 22.dp),
+            contentPadding = PaddingValues(top = 56.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

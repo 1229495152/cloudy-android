@@ -28,12 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.dp
 import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
 import com.cloudy.music.ui.CommentsScreen
 import com.cloudy.music.ui.DonateScreen
 import com.cloudy.music.ui.HighRefresh
 import com.cloudy.music.ui.Immersive
+import com.cloudy.music.ui.JellyHost
 import com.cloudy.music.ui.LoginDialog
 import com.cloudy.music.ui.NowPlayingScreen
 import com.cloudy.music.ui.PlaylistScreen
@@ -59,9 +61,20 @@ class MainActivity : ComponentActivity() {
         UI.carFmShow = Prefs.getBool("car_fm_show", true)
         UI.highRefresh = Prefs.getBool("high_refresh", true)
         UI.immersive = Prefs.getBool("immersive", true)
+        UI.landscapeAutoCar = Prefs.getBool("landscape_auto_car", false)
         enableEdgeToEdge()
         setContent { Root() }
         HighRefresh.apply(this, UI.highRefresh)
+    }
+
+    /**
+     * 车机 / 方向盘 / 蓝牙媒体键：有些车机 Android 9 把上一首 / 下一首 / 播放暂停
+     * 直接作为按键事件发给前台 Activity，[android.app.Activity.dispatchKeyEvent] 能兜住。
+     * 系统级媒体键（锁屏、通知栏、蓝牙 AVRCP）另由 Player 的 MediaSession 处理。
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (Player.handleMediaKey(event.keyCode, event.action)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {
@@ -84,122 +97,147 @@ private fun Root() {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
-        var npClosing by remember { mutableStateOf(false) }
-        var enterByRotation by remember { mutableStateOf(false) }
-        var lastLandscape by remember { mutableStateOf(landscape) }
-        LaunchedEffect(UI.nowPlayingOpen, npClosing, landscape) {
-            if (!UI.nowPlayingOpen || npClosing || landscape) {
-                UI.npSettled = false
-                return@LaunchedEffect
-            }
-            // 展开动画 520ms，结束后底层首页 / 迷你条完全被盖住，可以跳过绘制
-            delay(650)
-            UI.npSettled = true
-        }
-        LaunchedEffect(UI.nowPlayingOpen, landscape) {
-            if (!UI.nowPlayingOpen || landscape) npClosing = false
-        }
-        // 横屏 → 竖屏：直接落回竖屏播放详情页，并用淡入过渡（跳过迷你条展开动画）
-        LaunchedEffect(landscape) {
-            if (lastLandscape != landscape) {
-                lastLandscape = landscape
-                UI.orientationAnimating = true
-                if (!landscape && Player.current != null) {
-                    enterByRotation = true
-                    UI.nowPlayingOpen = true
+        // 超宽低密度车机（如 1920×720、density=1.0 → 720dp 高）整体放大界面：
+        // 统一到约 400dp 高的设计空间，文字/按钮/封面不再显得很小。手机与常规平板不触发。
+        val aspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 1f
+        val uiScale = if (landscape && aspect >= 2.4f && maxHeight >= 420.dp) {
+            (maxHeight.value / 400f).coerceAtMost(2.4f)
+        } else 1f
+        val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+
+        CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(baseDensity.density * uiScale, baseDensity.fontScale),
+            com.cloudy.music.ui.LocalWideLayout provides landscape,
+        ) {
+            var npClosing by remember { mutableStateOf(false) }
+            LaunchedEffect(UI.nowPlayingOpen, npClosing, landscape) {
+                if (!UI.nowPlayingOpen || npClosing || landscape) {
+                    UI.npSettled = false
+                    return@LaunchedEffect
                 }
+                // 展开动画 520ms，结束后底层首页 / 迷你条完全被盖住，可以跳过绘制
+                delay(650)
+                UI.npSettled = true
+            }
+            LaunchedEffect(UI.nowPlayingOpen, landscape) {
+                // 横屏收起同样走页面内动画（npClosing 由 NowPlayingLandscapeReveal 动画结束后 onClosed 清理）
+                if (!UI.nowPlayingOpen) npClosing = false
+            }
+            // 进入车载模式时收起所有二级页 / 弹层，避免车载画面被覆盖
+            LaunchedEffect(UI.carMode) {
+                if (UI.carMode) {
+                    npClosing = false
+                    UI.nowPlayingOpen = false
+                    UI.npSettled = false
+                    UI.settingsOpen = false
+                    UI.commentsOpen = false
+                    UI.donateOpen = false
+                    UI.loginDialogOpen = false
+                    UI.carPlaylistPickerOpen = false
+                    UI.playlistOpen = null
+                    UI.searchOpen = false
+                }
+            }
+            // 横竖屏切换：短暂停掉动态背景刷新，把 GPU 留给过渡
+            LaunchedEffect(landscape) {
+                UI.orientationAnimating = true
                 delay(340)
                 UI.orientationAnimating = false
             }
-        }
-        val canBack = !landscape && (
-            UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen || UI.playlistOpen != null ||
-                UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
-            )
-        BackHandler(enabled = canBack) {
-            when {
-                UI.settingsOpen -> UI.settingsOpen = false
-                UI.carPlaylistPickerOpen -> UI.carPlaylistPickerOpen = false
-                UI.commentsOpen -> UI.commentsOpen = false
-                UI.nowPlayingOpen -> if (!npClosing) npClosing = true
-                UI.playlistOpen != null -> UI.playlistOpen = null
-                UI.loginDialogOpen -> UI.loginDialogOpen = false
-                UI.donateOpen -> UI.donateOpen = false
-                UI.searchOpen -> UI.searchOpen = false
-                UI.tab != RootTab.HOME -> UI.tab = RootTab.HOME
+
+            // 返回键：车载模式优先退出；其余页面在横屏/竖屏下都能正常返回
+            val canBack = UI.carMode || UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen ||
+                UI.nowPlayingOpen || UI.playlistOpen != null || UI.loginDialogOpen || UI.donateOpen ||
+                UI.searchOpen || UI.tab != RootTab.HOME
+            BackHandler(enabled = canBack) {
+                when {
+                    UI.carMode -> {
+                        UI.carAutoEntered = false
+                        UI.carMode = false
+                    }
+                    UI.settingsOpen -> UI.settingsOpen = false
+                    UI.carPlaylistPickerOpen -> UI.carPlaylistPickerOpen = false
+                    UI.commentsOpen -> UI.commentsOpen = false
+                    UI.nowPlayingOpen -> if (!npClosing) npClosing = true
+                    UI.playlistOpen != null -> UI.playlistOpen = null
+                    UI.loginDialogOpen -> UI.loginDialogOpen = false
+                    UI.donateOpen -> UI.donateOpen = false
+                    UI.searchOpen -> UI.searchOpen = false
+                    UI.tab != RootTab.HOME -> UI.tab = RootTab.HOME
+                }
             }
-        }
-        CompositionLocalProvider(
-            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
-        ) {
-        CloudyApp()
+            CompositionLocalProvider(
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
+            ) {
+            CloudyApp()
 
-        // 正在播放页：背景淡入，封面/歌名歌手/歌词从迷你播放条的对应位置平滑移位过来（NowPlayingScreen 内做共享位移动画）。
-        // 收起时先在页面内把元素平移动画回迷你条位置，再移除覆盖层。
-        AnimatedVisibility(
-            visible = UI.nowPlayingOpen && !landscape,
-            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else if (enterByRotation) fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease))
-            else androidx.compose.animation.EnterTransition.None,
-            // 手动收起：页面内动画已经把内容收回迷你条，直接移除覆盖层（底层迷你条始终在，不闪）
-            // 转横屏：淡出覆盖层，与横屏界面的交叉淡入交接
-            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else if (landscape) fadeOut(tween(180, easing = MotionTokens.ease))
-            else androidx.compose.animation.ExitTransition.None,
-        ) {
-            NowPlayingScreen(
-                closing = npClosing,
-                skipIntro = enterByRotation,
-                onClose = { if (!npClosing) npClosing = true },
-                onClosed = {
-                    npClosing = false
-                    enterByRotation = false
-                    UI.nowPlayingOpen = false
-                    UI.commentsOpen = false
-                },
-            )
-        }
+            val overlay = !UI.carMode
 
-        // 设置二级页（从「我的」右上角齿轮进入）
-        AnimatedVisibility(
-            visible = UI.settingsOpen && !landscape,
-            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
-            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(MotionTokens.LEAVE)),
-        ) { SettingsScreen(onBack = { UI.settingsOpen = false }) }
+            // 正在播放页：横竖屏都在页面内部做「从迷你条位置展开」的揭示动画，
+            // 外层 AnimatedVisibility 不再叠淡入/缩放（避免动画被盖掉或叠加）。
+            AnimatedVisibility(
+                visible = UI.nowPlayingOpen && overlay,
+                enter = androidx.compose.animation.EnterTransition.None,
+                exit = if (UI.motion == MotionLevel.OFF || landscape) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(180, easing = MotionTokens.ease)),
+            ) {
+                NowPlayingScreen(
+                    closing = npClosing,
+                    skipIntro = false,
+                    onClose = { if (!npClosing) npClosing = true },
+                    onClosed = {
+                        npClosing = false
+                        UI.nowPlayingOpen = false
+                        UI.commentsOpen = false
+                    },
+                )
+            }
 
-        // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
-        AnimatedVisibility(
-            visible = UI.commentsOpen && !landscape,
-            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
-            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(MotionTokens.LEAVE)),
-        ) { CommentsScreen(onClose = { UI.commentsOpen = false }) }
+            // 设置二级页（从「我的」右上角齿轮进入）
+            AnimatedVisibility(
+                visible = UI.settingsOpen && overlay,
+                enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+                else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+                exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(MotionTokens.LEAVE)),
+            ) { SettingsScreen(onBack = { UI.settingsOpen = false }) }
 
-        // 打赏作者页：同一套进出场
-        AnimatedVisibility(
-            visible = UI.donateOpen && !landscape,
-            enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
-            else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
-                scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.94f),
-            exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
-            else fadeOut(tween(MotionTokens.LEAVE)) +
-                scaleOut(tween(MotionTokens.LEAVE), targetScale = 0.96f),
-        ) { DonateScreen(onClose = { UI.donateOpen = false }) }
+            // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
+            AnimatedVisibility(
+                visible = UI.commentsOpen && overlay,
+                enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+                else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
+                exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(MotionTokens.LEAVE)),
+            ) { CommentsScreen(onClose = { UI.commentsOpen = false }) }
 
-        // 横屏歌单栏挑选（设置 → 横屏歌单栏）
-        if (UI.carPlaylistPickerOpen && !landscape) {
-            CarPlaylistPickerScreen(onClose = { UI.carPlaylistPickerOpen = false })
-        }
+            // 打赏作者页：同一套进出场
+            AnimatedVisibility(
+                visible = UI.donateOpen && overlay,
+                enter = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.EnterTransition.None
+                else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) +
+                    scaleIn(tween(MotionTokens.PANE, easing = MotionTokens.ease), initialScale = 0.94f),
+                exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(MotionTokens.LEAVE)) +
+                    scaleOut(tween(MotionTokens.LEAVE), targetScale = 0.96f),
+            ) { DonateScreen(onClose = { UI.donateOpen = false }) }
 
-        // 登录对话框（扫码 / Cookie）
-        if (UI.loginDialogOpen && !landscape) LoginDialog(onClose = { UI.loginDialogOpen = false })
+            // 横屏歌单栏挑选（设置 → 横屏歌单栏）
+            if (UI.carPlaylistPickerOpen && overlay) {
+                CarPlaylistPickerScreen(onClose = { UI.carPlaylistPickerOpen = false })
+            }
 
-        // 歌单 / 我喜欢的音乐 曲目页
-        val pref = UI.playlistOpen
-        if (pref != null && !landscape) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
+            // 登录对话框（扫码 / Cookie）：横屏同样可用（登录入口 我的 / 设置 / 私人FM）
+            if (UI.loginDialogOpen && overlay) LoginDialog(onClose = { UI.loginDialogOpen = false })
+
+            // 歌单 / 我喜欢的音乐 曲目页
+            val pref = UI.playlistOpen
+            if (pref != null && overlay) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
+
+            // 主力版专属：点新歌时液态玻璃小方块以果冻质感弹出、飞入迷你播放器后再切歌
+            JellyHost()
+            }
         }
     }
 }

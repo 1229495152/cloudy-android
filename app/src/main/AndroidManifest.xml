@@ -37,5 +37,11 @@
         </service>
         <service android:name=".PlaybackService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- 车机/蓝牙媒体键广播兜底（上一首 / 下一首 / 播放暂停） -->
+        <receiver android:name=".MediaKeyReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

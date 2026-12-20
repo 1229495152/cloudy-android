@@ -41,9 +41,11 @@ fun CarPlaylistPickerScreen(onClose: () -> Unit) {
         Prefs.putString("car_playlist_ids", ids.joinToString(","))
     }
 
+    val wideLayout = LocalWideLayout.current
     Column(
         Modifier.fillMaxSize().background(p.bg)
-            .padding(top = 32.dp, bottom = 16.dp, start = 16.dp, end = 16.dp),
+            .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
+            .padding(top = if (wideLayout) 10.dp else 32.dp, bottom = 16.dp, start = 16.dp, end = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(

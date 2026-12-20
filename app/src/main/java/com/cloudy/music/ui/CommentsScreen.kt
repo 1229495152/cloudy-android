@@ -120,9 +120,11 @@ fun CommentsScreen(onClose: () -> Unit) {
         }
     }
 
+    val wideLayout = LocalWideLayout.current
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0F1014)).imePadding()
-            .padding(top = 28.dp, bottom = 10.dp),
+            .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
+            .padding(top = if (wideLayout) 10.dp else 28.dp, bottom = 10.dp),
     ) {
         // 顶栏
         Row(

@@ -35,8 +35,12 @@ class PlaybackService : Service() {
             if (track == null) {
                 if (running) ctx.stopService(Intent(ctx, PlaybackService::class.java))
                 running = false
+                // 同步给 MediaSession：车机/蓝牙媒体控制读到停止状态
+                Player.syncMediaSession()
                 return
             }
+            // 每次曲目/播放状态变化都刷新 MediaSession（元数据 + 播放状态 + 可用动作）
+            Player.syncMediaSession()
             val i = Intent(ctx, PlaybackService::class.java).setAction(ACTION_UPDATE)
                 .putExtra(EXTRA_TITLE, track.name)
                 .putExtra(EXTRA_ARTIST, track.artists)

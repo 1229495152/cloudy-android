@@ -10,6 +10,14 @@
 
 ---
 
+## 最新更新：v2.1.15
+
+- 横屏 / 车载布局重做（左侧三等分导航、首页页签横排、私人FM / 我的双栏铺满、歌单两列、迷你播放器出现时动画留位）、超宽车机屏幕缩放、媒体键 / MediaSession、车载「我喜欢的音乐」排序修复。
+- **主力版专属**：点新歌的液态玻璃「果冻入仓」动画（弹出 → 飞入迷你播放器 → 切换歌曲）；兼容版不启用。
+- 完整说明：[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)
+
+---
+
 ## 先看动态（实机录屏 + 宣传片）
 
 本仓库里的演示都是**真机操作录屏和动态宣传片**，不是静态截图。
@@ -85,13 +93,13 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.8.apk`](dist/cloudy-android12-v2.1.8.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.8.apk`](dist/cloudy-compat-android6-11-v2.1.8.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.15.apk`](dist/cloudy-android12-v2.1.15.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.15.apk`](dist/cloudy-compat-android6-11-v2.1.15.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.8.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.15.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）
@@ -100,7 +108,7 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 2. 底部三栏：**首页**（推荐 / 榜单 / 搜索）、**私人FM**（尝新 / 熟悉 / 心动）、**我的**（登录、我喜欢的音乐、歌单、设置）。
 3. 点任意列表卡片 / 行即可播放；迷你播放条会出现在底部。
 4. 点迷你播放条进入正在播放页：封面、逐字歌词、红心、播放模式、评论。
-5. 把手机横过来进入横屏车载模式（或从设置里查看车载说明）。
+5. 车载模式：点首页右上角「车载模式」手动进入（横竖屏都有这个按钮），左上角 × 或返回键退出；设置 → 横屏与车载里可开启「横屏自动打开车载模式」（默认关闭，横屏默认是普通界面，可以正常登录）。车机的上一首 / 下一首 / 播放暂停键通过 MediaSession + 媒体键广播生效。
 6. 登录：我的 → 登录（扫码或 Cookie）；登录后可用音质以账号权益为准。
 
 ## 界面与风格

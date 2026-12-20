@@ -55,7 +55,7 @@ private const val HISTORY_KEY = "search_history"
  * 不是一个单独的页面（首页就是搜索的入口）。
  */
 @Composable
-fun HomeSearchWidget() {
+fun HomeSearchWidget(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
@@ -102,7 +102,7 @@ fun HomeSearchWidget() {
         if (open) runCatching { focusRequester.requestFocus() }
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         // —— 搜索框本体 ——
         Row(
             Modifier.fillMaxWidth().height(46.dp)

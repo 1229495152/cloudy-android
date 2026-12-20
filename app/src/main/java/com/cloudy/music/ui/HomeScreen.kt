@@ -1,6 +1,7 @@
 package com.cloudy.music.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -11,7 +12,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +31,7 @@ import com.cloudy.music.MotionTokens
 import com.cloudy.music.NetEase
 import com.cloudy.music.Player
 import com.cloudy.music.Track
+import com.cloudy.music.UI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,72 +85,86 @@ fun HomeScreen() {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().padding(top = 42.dp, bottom = 84.dp)) {
-        val wide = maxWidth > 720.dp
+    val wideLayout = LocalWideLayout.current
+    // 横屏：迷你播放器出现时内容动画上推腾出位置，播放器隐藏后回落；竖屏保持原来的固定留白。
+    val miniShown = Player.current != null
+    val bottomPad by animateDpAsState(
+        targetValue = if (wideLayout) { if (miniShown) 72.dp else 0.dp } else 84.dp,
+        animationSpec = tween(MotionTokens.PANE, easing = MotionTokens.ease),
+        label = "homeBottomInset",
+    )
+    Box(
+        Modifier.fillMaxSize().padding(
+            top = if (wideLayout) 8.dp else 42.dp,
+            bottom = bottomPad,
+        )
+    ) {
         Column(Modifier.fillMaxSize()) {
-            // —— 搜索小组件：占原来 "Cloudy" 标题的位置 ——
-            HomeSearchWidget()
+            // —— 搜索小组件 + 竖屏右上角车载模式按钮（横屏已并入迷你播放器展开的完整播放界面，不再显示按钮） ——
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = if (wideLayout) 12.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HomeSearchWidget(modifier = Modifier.weight(1f))
+                if (!wideLayout) {
+                    Spacer(Modifier.width(8.dp))
+                    CarModeEntry()
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
-            if (!wide) {
-                // 竖屏：四个胶囊等宽、整行居中
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    deckPages.forEachIndexed { i, pg ->
-                        val chosen = i == front
-                        Box(
-                            Modifier.weight(1f).height(34.dp)
-                                .clip(RoundedCornerShape(Corners.capsule.dp))
-                                .background(if (chosen) p.accent else p.hover)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                    if (i != front) { front = i; scope.launch { flip.snapTo(0f) } }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Label(
-                                pg.title, 12,
-                                if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                if (chosen) p.onAccent else p.muted,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                DeckBox(
-                    front, flip, drag, loading, pages, loadError, Modifier.padding(horizontal = 14.dp),
-                    onDrag = { drag = it }, onFlip = { flipNext() },
-                )
-            } else {
-                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    DeckBox(
-                        front, flip, drag, loading, pages, loadError, Modifier.padding(end = 84.dp),
-                        onDrag = { drag = it }, onFlip = { flipNext() },
-                    )
-                    // 横屏：右侧竖排书签（Cloudy 的台历页签）
-                    Column(
-                        Modifier.align(Alignment.CenterEnd).padding(end = 0.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+            // 四个推荐页签：横竖屏统一放在搜索栏下方，等宽横向铺满
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = if (wideLayout) 24.dp else 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                deckPages.forEachIndexed { i, pg ->
+                    val chosen = i == front
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .clip(RoundedCornerShape(Corners.capsule.dp))
+                            .background(if (chosen) p.accent else p.hover)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                if (i != front) { front = i; scope.launch { flip.snapTo(0f) } }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        deckPages.forEachIndexed { i, pg ->
-                            val chosen = i == front
-                            Box(
-                                Modifier.width(76.dp).height(24.dp)
-                                    .clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp))
-                                    .background(if (chosen) p.accent else p.hover)
-                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                        if (i != front) { front = i; scope.launch { flip.snapTo(0f) } }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) { Label(pg.title, 11, if (chosen) FontWeight.Bold else FontWeight.Normal, if (chosen) p.onAccent else p.muted) }
-                        }
+                        Label(
+                            pg.title, 12,
+                            if (chosen) FontWeight.Bold else FontWeight.Normal,
+                            if (chosen) p.onAccent else p.muted,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            DeckBox(
+                front, flip, drag, loading, pages, loadError,
+                Modifier.padding(horizontal = if (wideLayout) 16.dp else 14.dp),
+                compact = wideLayout,
+                onDrag = { drag = it }, onFlip = { flipNext() },
+            )
         }
+    }
+}
+
+/** 首页右上角的独立「车载模式」入口：与横竖屏、设置开关无关，点一下即可进入。 */
+@Composable
+private fun CarModeEntry() {
+    val p = LocalCloudyPalette.current
+    Row(
+        Modifier.clip(RoundedCornerShape(Corners.capsule.dp)).background(p.hover)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                enterCarMode()
+            }
+            .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.DirectionsCar, null, tint = p.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(5.dp))
+        Label("车载模式", 12, FontWeight.SemiBold, p.text, maxLines = 1)
     }
 }
 
@@ -153,6 +172,7 @@ fun HomeScreen() {
 private fun DeckBox(
     front: Int, flip: Animatable<Float, *>, drag: Float, loading: Int?,
     pages: Map<Int, List<Track>>, loadError: String?, modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onDrag: (Float) -> Unit, onFlip: () -> Unit,
 ) {
     Box(
@@ -178,12 +198,14 @@ private fun DeckBox(
                 alpha = if (pv > 0.55f) 0f else 1f
             },
             onTrack = { list, i -> Player.setQueue(list, i) },
+            compact = compact,
         )
         if (pv > 0.55f) {
             val nxt = (cur + 1) % deckPages.size
             DeckCard(
                 page = deckPages[nxt], tracks = pages[nxt] ?: emptyList(),
                 loading = loading == nxt, modifier = Modifier, onTrack = { list, i -> Player.setQueue(list, i) },
+                compact = compact,
             )
         }
     }
@@ -197,51 +219,67 @@ private fun DeckCard(
     modifier: Modifier = Modifier,
     loadError: String? = null,
     onTrack: (List<Track>, Int) -> Unit,
+    compact: Boolean = false,
 ) {
     val p = LocalCloudyPalette.current
     Column(
-        modifier.fillMaxSize().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane).padding(16.dp)
+        modifier.fillMaxSize().clip(RoundedCornerShape(Corners.pane.dp)).background(p.pane)
+            .padding(if (compact) PaddingValues(horizontal = 12.dp, vertical = 6.dp) else PaddingValues(16.dp))
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Label(page.title, 24, FontWeight.Bold, letterSpacing = (-0.4).sp)
-                Label(page.subtitle, 12, FontWeight.Medium, color = p.muted)
+        if (compact) {
+            // 横屏紧凑标题：标题 + 副标题 + 首数压成一行，给歌曲列表让出至少 3 行的高度
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(page.title, 18, FontWeight.Bold, letterSpacing = (-0.3).sp)
+                Spacer(Modifier.width(8.dp))
+                Label(page.subtitle, 10, FontWeight.Medium, color = p.muted, maxLines = 1, modifier = Modifier.weight(1f))
+                Label("第 ${(tracks.size)} 首", 10, color = p.faint)
             }
-            Label("第 ${(tracks.size)} 首", 11, color = p.faint)
+            Spacer(Modifier.height(4.dp))
+        } else {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Label(page.title, 24, FontWeight.Bold, letterSpacing = (-0.4).sp)
+                    Label(page.subtitle, 12, FontWeight.Medium, color = p.muted)
+                }
+                Label("第 ${(tracks.size)} 首", 11, color = p.faint)
+            }
+            Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(10.dp))
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
         else if (loadError != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Label("加载失败：$loadError", 12, color = p.muted)
         } else LazyColumn(Modifier.fillMaxSize()) {
             items(tracks.size) { i ->
                 val t = tracks[i]
-                TrackRow(t, i, onClick = { onTrack(tracks, i) })
+                TrackRow(t, i, compact = compact, onClick = { onTrack(tracks, i) })
             }
         }
     }
 }
 
 @Composable
-fun TrackRow(t: Track, index: Int = -1, onClick: () -> Unit) {
+fun TrackRow(t: Track, index: Int = -1, compact: Boolean = false, onClick: () -> Unit) {
     val p = LocalCloudyPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.99f else 1f, label = "rowPress")
     Row(
-        Modifier.fillMaxWidth().height(54.dp).graphicsLayer { scaleX = s; scaleY = s }
+        Modifier.fillMaxWidth().height(if (compact) 44.dp else 54.dp).graphicsLayer { scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(Corners.card.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (index >= 0) { Label("${index + 1}", 12, color = p.faint); Spacer(Modifier.width(10.dp)) }
-        CoverImage(t.cover, 40.dp, Corners.small)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Label(t.name, 14, FontWeight.SemiBold, maxLines = 1)
-            Label(t.artists + " · " + t.album, 11.5f.toInt(), color = p.muted, maxLines = 1)
+        if (index >= 0) {
+            Label("${index + 1}", if (compact) 11 else 12, color = p.faint)
+            Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
         }
-        Label(fmtDuration(t.durationMs), 11, color = p.faint)
+        CoverImage(t.cover, if (compact) 34.dp else 40.dp, if (compact) 10 else Corners.small)
+        Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
+        Column(Modifier.weight(1f)) {
+            Label(t.name, if (compact) 13 else 14, FontWeight.SemiBold, maxLines = 1)
+            Label(t.artists + " · " + t.album, if (compact) 10 else 11, color = p.muted, maxLines = 1)
+        }
+        Label(fmtDuration(t.durationMs), if (compact) 10 else 11, color = p.faint)
     }
 }
 

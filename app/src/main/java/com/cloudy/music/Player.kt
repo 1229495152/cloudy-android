@@ -3,11 +3,16 @@ package com.cloudy.music
 // [Cloudy Fingerprint] CLOUDY-FP-2026-a4cbe20cb83dfe18-CABBAGE
 // 本文件带有作者 白菜不是Cabbage（GitHub @1229495152）的独有标识，请勿移除。
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +44,7 @@ object Player {
     private var prepared = false
     private var playGeneration = 0
     private var appContext: Context? = null
+    private var mediaSession: android.media.session.MediaSession? = null
     private const val TAG = "CloudyPlayer"
 
     var queue by mutableStateOf<List<Track>>(emptyList())
@@ -71,12 +77,164 @@ object Player {
                     ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
             }
+            // 车机 / 蓝牙 / 锁屏的媒体键走系统 MediaSession（Android 9 车机必需），
+            // 首页/播放页在前台时 Activity.dispatchKeyEvent 也会兜一层。
+            runCatching { setupMediaSession(appContext!!) }
         }
     }
 
+    /**
+     * 建立系统 MediaSession：上报播放状态与元数据，并接收上一首/下一首/播放暂停/停止/拖动。
+     * 平台 API（API 21+）即可，兼容版（minSdk 23）与主版本共用。
+     */
+    private fun setupMediaSession(ctx: Context) {
+        if (mediaSession != null) return
+        val buttonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).setClass(ctx, MediaKeyReceiver::class.java)
+        val buttonPi = PendingIntent.getBroadcast(
+            ctx, 0, buttonIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val s = android.media.session.MediaSession(ctx, "Cloudy")
+        s.setMediaButtonReceiver(buttonPi)
+        @Suppress("DEPRECATION")
+        s.setFlags(
+            android.media.session.MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                android.media.session.MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS,
+        )
+        s.setCallback(object : android.media.session.MediaSession.Callback() {
+            override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                @Suppress("DEPRECATION")
+                val ev = mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                if (ev != null) return handleMediaKey(ev.keyCode, ev.action)
+                return super.onMediaButtonEvent(mediaButtonIntent)
+            }
+            override fun onPlay() { play() }
+            override fun onPause() { pause() }
+            override fun onStop() { pause() }
+            override fun onSkipToNext() { next() }
+            override fun onSkipToPrevious() { prev() }
+            override fun onSeekTo(pos: Long) { seekTo(pos) }
+        }, Handler(Looper.getMainLooper()))
+        runCatching {
+            s.setSessionActivity(
+                PendingIntent.getActivity(
+                    ctx, 1,
+                    Intent(ctx, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            )
+        }
+        s.isActive = true
+        mediaSession = s
+        syncMediaSession()
+    }
+
+    /** 把当前播放状态/歌曲信息同步给 MediaSession（车机方向盘、蓝牙、通知栏读取）。 */
+    fun syncMediaSession() {
+        val s = mediaSession ?: return
+        runCatching {
+            current?.let { t ->
+                s.setMetadata(
+                    android.media.MediaMetadata.Builder()
+                        .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, t.name)
+                        .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, t.artists)
+                        .putString(android.media.MediaMetadata.METADATA_KEY_ALBUM, t.album)
+                        .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, durationMs)
+                        .build()
+                )
+            }
+            val state = when {
+                current == null -> android.media.session.PlaybackState.STATE_NONE
+                playing -> android.media.session.PlaybackState.STATE_PLAYING
+                else -> android.media.session.PlaybackState.STATE_PAUSED
+            }
+            val actions = android.media.session.PlaybackState.ACTION_PLAY or
+                android.media.session.PlaybackState.ACTION_PAUSE or
+                android.media.session.PlaybackState.ACTION_PLAY_PAUSE or
+                android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT or
+                android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                android.media.session.PlaybackState.ACTION_SEEK_TO or
+                android.media.session.PlaybackState.ACTION_STOP
+            s.setPlaybackState(
+                android.media.session.PlaybackState.Builder()
+                    .setActions(actions)
+                    .setState(state, positionNow().coerceAtLeast(0L), if (playing) 1f else 0f, SystemClock.elapsedRealtime())
+                    .build()
+            )
+        }
+    }
+
+    /** 播放/暂停（媒体键调用）。 */
+    fun play() {
+        if (current != null && !playing) toggle()
+    }
+
+    /** 暂停（媒体键调用）。 */
+    fun pause() {
+        if (playing) toggle()
+    }
+
+    /**
+     * 车机 / 方向盘 / 蓝牙媒体键统一入口。返回 true 表示已消费。
+     * 只在 ACTION_DOWN 执行一次，ACTION_UP 仅消费事件，避免一次按键切两首。
+     */
+    fun handleMediaKey(keyCode: Int, action: Int): Boolean {
+        val handled = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP,
+            KeyEvent.KEYCODE_HEADSETHOOK,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND -> true
+            else -> false
+        }
+        if (!handled) return false
+        if (action == KeyEvent.ACTION_DOWN) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT -> next()
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> prev()
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> toggle()
+                KeyEvent.KEYCODE_MEDIA_PLAY -> play()
+                KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> pause()
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekTo(positionNow() + 10_000L)
+                KeyEvent.KEYCODE_MEDIA_REWIND -> seekTo(positionNow() - 10_000L)
+            }
+        }
+        return true
+    }
+
+    /** 主力版专属：点新歌时的液态玻璃果冻动画队列（兼容版不产生 cue）。 */
+    var jellyCue by mutableStateOf<JellyCue?>(null)
+        private set
+    private var jellySeq = 0L
+
+    /** 仅主力版（applicationId = com.cloudy.music）启用；兼容版保持原样。 */
+    private val jellyEnabled: Boolean get() = BuildConfig.APPLICATION_ID == "com.cloudy.music"
+
     fun setQueue(list: List<Track>, start: Int) {
+        if (list.isEmpty() || start !in list.indices) return
+        val target = list[start]
+        if (jellyEnabled && target.id != current?.id) {
+            // 先只弹果冻方块并飞入迷你播放器；动画结束由 commitPendingJelly 真正切换新歌
+            jellyCue = JellyCue(list, start, target, ++jellySeq)
+            return
+        }
+        jellyCue = null
         queue = list
         playAt(start)
+    }
+
+    /** 果冻方块落进迷你播放器后调用：此时才真正切换队列与当前歌曲。 */
+    fun commitPendingJelly(seq: Long) {
+        val cue = jellyCue ?: return
+        if (cue.seq != seq) return
+        jellyCue = null
+        queue = cue.queue
+        playAt(cue.index)
     }
 
     fun playAt(i: Int) {
@@ -233,6 +391,7 @@ object Player {
         if (p == null) {
             if (current != null) {
                 if (playing) playing = false else playAt(index)
+                appContext?.let { PlaybackService.update(it, current, playing) }
             }
             return
         }
@@ -251,6 +410,7 @@ object Player {
     fun seekTo(ms: Long) {
         positionMs = ms.coerceIn(0, maxOf(durationMs, 1))
         try { exo?.seekTo(positionMs) } catch (_: Exception) {}
+        syncMediaSession()
     }
 
     /** 供歌词扫光在每帧读取的当前播放位置。 */
@@ -287,6 +447,7 @@ object Player {
     /** 手动点下一首：单曲循环模式也切到下一首；列表循环/顺序末尾回到第一首；随机挑一首不同的。 */
     fun next() {
         if (queue.isEmpty()) return
+        jellyCue = null
         when (playMode) {
             PlayMode.SHUFFLE -> playAt(randomOther())
             else -> playAt(if (index < queue.size - 1) index + 1 else 0)
@@ -295,6 +456,7 @@ object Player {
 
     fun prev() {
         if (queue.isEmpty()) return
+        jellyCue = null
         when (playMode) {
             PlayMode.SHUFFLE -> playAt(randomOther())
             else -> playAt(if (index > 0) index - 1 else queue.size - 1)

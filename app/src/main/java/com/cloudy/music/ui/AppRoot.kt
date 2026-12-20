@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,6 +89,22 @@ import com.cloudy.music.RootTab
 import com.cloudy.music.UI
 import kotlinx.coroutines.isActive
 
+/** 是否处于横屏（宽 > 高）。由 MainActivity 按屏幕实际方向提供，屏幕内布局据此切换。 */
+val LocalWideLayout = androidx.compose.runtime.compositionLocalOf { false }
+
+/** 首页右上角「车载模式」按钮的统一入口：手动进入，不再由横屏强制触发。 */
+fun enterCarMode() {
+    UI.carAutoEntered = false
+    UI.carMode = true
+    UI.nowPlayingOpen = false
+}
+
+/** 退出车载模式（关闭按钮、系统返回键共用）。 */
+fun exitCarMode() {
+    UI.carAutoEntered = false
+    UI.carMode = false
+}
+
 @Composable
 fun CloudyApp() {
     val palette = if (UI.dark) DarkPalette else LightPalette
@@ -97,13 +114,43 @@ fun CloudyApp() {
         ThemeRevealHost {
             BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
                 val wide = maxWidth > maxHeight
+                // 车载模式完全由 UI.carMode 决定：首页按钮手动进入；只有设置里打开
+                // 「横屏自动打开车载模式」时，横屏才自动进入（默认关闭）。
+                val carActive = UI.carMode
 
-                // 横屏 = 车载沉浸模式：隐藏系统栏（状态栏/导航栏），划边缘可临时呼出；竖屏恢复。
-                DisposableEffect(wide, UI.nowPlayingOpen, UI.immersive) {
+                // 横屏 + 自动开关：进入车载；转回竖屏或开关关闭：退出自动进入的车载模式。
+                // 注意 key 不含 UI.carMode —— 用户手动退出后不会立刻被自动逻辑重新拉回去。
+                LaunchedEffect(wide, UI.landscapeAutoCar) {
+                    if (UI.landscapeAutoCar && wide) {
+                        if (!UI.carMode) {
+                            UI.carAutoEntered = true
+                            UI.carMode = true
+                        }
+                    } else if (UI.carAutoEntered) {
+                        UI.carAutoEntered = false
+                        UI.carMode = false
+                    }
+                }
+
+                // 车载模式是横屏体验：进入时请求横屏，退出恢复跟随系统（不锁定方向）。
+                LaunchedEffect(carActive) {
+                    val act = ctx as? Activity ?: return@LaunchedEffect
+                    runCatching {
+                        act.requestedOrientation = if (carActive) {
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        } else {
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                    }
+                }
+
+                // 车载模式 / 横屏 / 播放页：隐藏系统栏（状态栏/导航栏），划边缘可临时呼出；竖屏普通界面恢复。
+                // 横屏普通界面同样沉浸，超宽车机屏幕能拿到完整高度；同时下方用 statusBarsPadding 兜底，
+                // 万一某些 ROM 隐藏失败也不会被状态栏盖住控件。
+                DisposableEffect(carActive, UI.nowPlayingOpen, UI.immersive, wide) {
                     val act = ctx as? Activity
                     if (act != null) {
-                        // 横屏车载模式 + 竖屏播放页：全面屏沉浸（MIUI/HyperOS 兼容）
-                        Immersive.apply(act, UI.immersive && (wide || UI.nowPlayingOpen))
+                        Immersive.apply(act, UI.immersive && (carActive || UI.nowPlayingOpen || wide))
                     }
                     onDispose { }
                 }
@@ -113,29 +160,47 @@ fun CloudyApp() {
                     HighRefresh.apply(act, UI.highRefresh)
                 }
 
-                // 竖屏/横屏之间切换用淡入 + 轻微缩放（动效关则直接切）
+                // 车载模式/普通模式之间切换用淡入 + 轻微缩放（动效关则直接切）
                 AnimatedContent(
-                    targetState = wide,
+                    targetState = carActive,
                     transitionSpec = {
                         if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
                         else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)) togetherWith
                             fadeOut(tween(MotionTokens.PANE, easing = MotionTokens.ease))
                     },
                     label = "orientationMode",
-                ) { isWide ->
-                    if (isWide) {
-                        // 横屏：超级沉浸车载模式（歌单侧栏 + 封面 + 歌词，没有其他元素）
+                ) { isCar ->
+                    if (isCar) {
+                        // 车载模式：超级沉浸（歌单侧栏 + 封面 + 歌词）
                         CarModeScreen()
                     } else {
-                        Box(Modifier.fillMaxSize().drawWithContent {
-                            // 播放页完全展开并盖住底层后，跳过首页 / 迷你条 / 底栏的绘制
-                            if (!(UI.nowPlayingOpen && UI.npSettled)) drawContent()
-                        }) {
-                            PageHost(Modifier.fillMaxSize())
-                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                // 迷你条始终保留在底层：播放页从它展开/收回时，两端的画面完全重合，移除覆盖层不闪
-                                MiniPlayerBar()
-                                BottomNav()
+                        // 普通界面：竖屏底部导航；横屏左侧导航栏 + 右侧内容（登录/设置/搜索横屏都能用）
+                        val landscape = LocalWideLayout.current
+                        if (landscape) {
+                            Row(Modifier.fillMaxSize().statusBarsPadding()) {
+                                SideRail(Modifier.width(84.dp).fillMaxHeight())
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    Box(Modifier.fillMaxSize().drawWithContent {
+                                        if (!(UI.nowPlayingOpen && UI.npSettled)) drawContent()
+                                    }) {
+                                        PageHost(Modifier.fillMaxSize())
+                                    }
+                                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                                        MiniPlayerBar()
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(Modifier.fillMaxSize().drawWithContent {
+                                // 播放页完全展开并盖住底层后，跳过首页 / 迷你条 / 底栏的绘制
+                                if (!(UI.nowPlayingOpen && UI.npSettled)) drawContent()
+                            }) {
+                                PageHost(Modifier.fillMaxSize())
+                                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                                    // 迷你条始终保留在底层：播放页从它展开/收回时，两端的画面完全重合，移除覆盖层不闪
+                                    MiniPlayerBar()
+                                    BottomNav()
+                                }
                             }
                         }
                     }
@@ -211,29 +276,30 @@ private fun BottomNav() {
     }
 }
 
-/** 横屏左侧导航栏。 */
+/** 横屏左侧导航栏：整列三等分，每个按钮在自己的 1/3 区域里居中。 */
 @Composable
 private fun SideRail(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     Column(
-        modifier.background(p.sidebar).padding(top = 40.dp, bottom = 20.dp),
+        modifier.background(p.sidebar),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         navSpecs.forEach { spec ->
             val chosen = UI.tab == spec.tab
-            Column(
-                Modifier.width(68.dp).clip(RoundedCornerShape(Corners.card.dp))
-                    .background(if (chosen) p.hover else Color.Transparent)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { UI.tab = spec.tab }
-                    .padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(spec.icon, contentDescription = spec.label, tint = if (chosen) p.accent else p.muted,
-                    modifier = Modifier.size(22.dp))
-                Spacer(Modifier.height(2.dp))
-                Label(spec.label, 11, if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                    if (chosen) p.accent else p.muted)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.width(68.dp).clip(RoundedCornerShape(Corners.card.dp))
+                        .background(if (chosen) p.hover else Color.Transparent)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { UI.tab = spec.tab }
+                        .padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(spec.icon, contentDescription = spec.label, tint = if (chosen) p.accent else p.muted,
+                        modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Label(spec.label, 11, if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        if (chosen) p.accent else p.muted)
+                }
             }
         }
     }

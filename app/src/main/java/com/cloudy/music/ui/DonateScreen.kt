@@ -80,7 +80,12 @@ fun DonateScreen(onClose: () -> Unit) {
             // 卡片（含二维码）最大边长：横竖屏都跟着可用宽度/高度走（扣掉左右 24 padding 和 16 间距）
             val cardMax = min(min((w - 48.dp - 16.dp) / 2, h * 0.42f), 260.dp)
 
-            Column(Modifier.fillMaxSize().padding(top = 40.dp, bottom = 24.dp, start = 24.dp, end = 24.dp)) {
+            val wideLayout = LocalWideLayout.current
+            Column(
+                Modifier.fillMaxSize()
+                    .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
+                    .padding(top = if (wideLayout) 12.dp else 40.dp, bottom = 24.dp, start = 24.dp, end = 24.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Rounded.KeyboardArrowDown, null, tint = Color.White,
