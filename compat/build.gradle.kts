@@ -11,8 +11,8 @@ android {
         applicationId = "com.cloudy.music.compat"
         minSdk = 23
         targetSdk = 37
-        versionCode = 12
-        versionName = "2.1.19-compat"
+        versionCode = 13
+        versionName = "2.1.20-compat"
     }
 
     buildFeatures {
