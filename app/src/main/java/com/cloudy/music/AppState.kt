@@ -89,6 +89,8 @@ object UI {
     var carMode by mutableStateOf(false)
     /** 设置：横屏自动打开车载模式（默认关闭，关闭时需从首页按钮手动进入）。 */
     var landscapeAutoCar by mutableStateOf(false)
+    /** 设置：高级液态玻璃（主力版专属；默认开启，关闭后使用经典渐变玻璃）。 */
+    var liquidGlass by mutableStateOf(true)
     /** 本次车载模式是否由「横屏自动打开」触发：转回竖屏 / 关掉开关时自动退出，手动退出不重入。 */
     var carAutoEntered by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */

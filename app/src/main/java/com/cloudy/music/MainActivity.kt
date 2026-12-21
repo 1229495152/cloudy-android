@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         UI.highRefresh = Prefs.getBool("high_refresh", true)
         UI.immersive = Prefs.getBool("immersive", true)
         UI.landscapeAutoCar = Prefs.getBool("landscape_auto_car", false)
+        UI.liquidGlass = Prefs.getBool("liquid_glass_advanced", true)
         enableEdgeToEdge()
         setContent { Root() }
         HighRefresh.apply(this, UI.highRefresh)

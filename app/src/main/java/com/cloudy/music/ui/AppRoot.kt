@@ -107,6 +107,8 @@ fun exitCarMode() {
 
 @Composable
 fun CloudyApp() {
+    // 播放时驱动液态玻璃随音律流动（全局唯一一份帧循环，暂停/动效关时自动停下）
+    LiquidGlassFlowDriver()
     val palette = if (UI.dark) DarkPalette else LightPalette
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -367,7 +369,7 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
         ) {
             Box(
                 // 主力版：Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
-                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
+                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f, flowing = true)
                 else Modifier.matchParentSize().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
             )
             Row(
@@ -404,7 +406,16 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
     }
 }
 
-/** 迷你播放条中间空隙里的动态歌词：当前句逐字点亮。 */
+/**
+ * 迷你播放条中间空隙里的动态歌词：当前句逐字点亮。
+ *
+ * 修复：以前用「整行宽度 × 时间进度」裁剪，英文歌是比例字体、每个字母宽度不同，
+ * 扫光边界会和实际唱到的位置错位。现在：
+ *  - 用 TextMeasurer 按同一套 style 实测每个字符右边界的像素位置；
+ *  - 优先按逐字/逐词时间戳（YRC 或按字数分摊的 words）定位当前词，再按词内进度插值像素位置；
+ *  - 没有 words 时按字符数进度映射到实测像素宽度。
+ * 中英文都按真实字形宽度走，不再有偏差。
+ */
 @Composable
 private fun MiniLyricLine(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
@@ -417,20 +428,9 @@ private fun MiniLyricLine(modifier: Modifier = Modifier) {
         if (idx >= 0) {
             val line = lines[idx]
             val next = lines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 4000)
-            val progress = remember(line, next) { mutableFloatStateOf(0f) }
-            val playing = Player.playing
-            LaunchedEffect(line, next, playing) {
-                fun calc(pos: Double): Float =
-                    ((pos - line.timeMs) / (next - line.timeMs).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
-                val init = LyricClock.frame(System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing)
-                progress.floatValue = calc(init)
-                if (!playing) return@LaunchedEffect
-                while (isActive) {
-                    withFrameNanos { ns ->
-                        val pos = LyricClock.frame(ns, Player.current?.id ?: -1L, Player.positionNow(), true)
-                        progress.floatValue = calc(pos)
-                    }
-                }
+            // 与逐字歌词一致：有分词时用分词拼接出的文本，下标才能和 words 对齐
+            val display = remember(line) {
+                if (line.words.isNotEmpty()) line.words.joinToString("") { it.text } else line.text
             }
             val baseStyle = TextStyle(
                 color = p.muted.copy(alpha = 0.62f),
@@ -440,18 +440,73 @@ private fun MiniLyricLine(modifier: Modifier = Modifier) {
                 letterSpacing = 0.sp,
             )
             val litStyle = baseStyle.copy(color = p.text.copy(alpha = 0.95f), fontWeight = FontWeight.Medium)
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            // 实测整行布局（不约束宽度，取每个字符的真实横坐标；超出可视区的部分由 clipRect 自动截断）
+            val layout = remember(display, baseStyle) {
+                measurer.measure(
+                    text = display,
+                    style = baseStyle,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    maxLines = 1,
+                )
+            }
+            // charX[i] = 第 i 个字符左边界的像素 x（charX[len] 为整行宽度）
+            val charX = remember(display, layout) {
+                val n = display.length
+                FloatArray(n + 1) { i -> layout.getHorizontalPosition(i.coerceIn(0, n), true) }
+            }
+            val boundary = remember(line, next) { mutableFloatStateOf(0f) }
+            val playing = Player.playing
+            LaunchedEffect(line, next, playing, charX) {
+                val n = display.length
+                val words = line.words
+                fun boundaryAt(pos: Double): Float {
+                    if (n == 0) return 0f
+                    if (words.isEmpty()) {
+                        val frac = ((pos - line.timeMs) / (next - line.timeMs).coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
+                        val f = frac * n
+                        val i = f.toInt().coerceIn(0, n - 1)
+                        val t = f - i
+                        return charX[i] + (charX[i + 1] - charX[i]) * t
+                    }
+                    var ci = 0
+                    for (w in words) {
+                        val len = w.text.length
+                        val s = charX[ci.coerceIn(0, n)]
+                        val e = charX[(ci + len).coerceIn(0, n)]
+                        if (pos < w.startMs) return s
+                        if (pos <= w.endMs || ci + len >= n) {
+                            val span = (w.endMs - w.startMs).coerceAtLeast(1L)
+                            val t = ((pos - w.startMs) / span).toFloat().coerceIn(0f, 1f)
+                            return s + (e - s) * t
+                        }
+                        ci += len
+                    }
+                    return charX[n]
+                }
+                val init = LyricClock.frame(System.nanoTime(), Player.current?.id ?: -1L, Player.positionNow(), playing)
+                boundary.floatValue = boundaryAt(init)
+                if (!playing) return@LaunchedEffect
+                while (isActive) {
+                    withFrameNanos { ns ->
+                        val pos = LyricClock.frame(ns, Player.current?.id ?: -1L, Player.positionNow(), true)
+                        boundary.floatValue = boundaryAt(pos)
+                    }
+                }
+            }
             Box(Modifier.fillMaxWidth()) {
                 BasicText(
-                    text = line.text, style = baseStyle,
+                    text = display, style = baseStyle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BasicText(
-                    text = line.text, style = litStyle,
+                    text = display, style = litStyle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.matchParentSize().drawWithContent {
                         val w = this@drawWithContent.size.width
-                        clipRect(right = w * progress.floatValue) {
+                        clipRect(right = boundary.floatValue.coerceIn(0f, w)) {
                             this@drawWithContent.drawContent()
                         }
                     },

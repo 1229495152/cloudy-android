@@ -314,12 +314,23 @@ private fun NowPlayingPortrait(
             }
 
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
-                Spacer(Modifier.height(2.dp))
+                // 封面 + 歌名 + 艺术家整体往下挪一点点（原来只有 2dp）
+                Spacer(Modifier.height(18.dp))
 
                 // 封面静态占位（测量最终位置）；飞行时由外层 flight 副本接管
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
-                        Box(Modifier.graphicsLayer { alpha = staticWeight() }) {
+                    // 主力版高级液态玻璃：给竖屏封面加一圈液态玻璃边框，播放时随音律流动
+                    Box(
+                        Modifier
+                            .then(
+                                if (LiquidGlass.enabled) Modifier
+                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, flowing = true)
+                                    .padding(9.dp)
+                                else Modifier
+                            )
+                            .graphicsLayer { alpha = staticWeight() }
+                    ) {
+                        Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
                             // 切歌：旧封面向外淡出缩小、新封面带轻微放大淡入
                             AnimatedContent(
                                 targetState = t,

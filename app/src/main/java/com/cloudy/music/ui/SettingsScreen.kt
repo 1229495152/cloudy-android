@@ -131,6 +131,18 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     Label(if (UI.dark) "开" else "关", 13, FontWeight.SemiBold, p.accent)
                 }
             }
+            if (LiquidGlass.supported) {
+                DividerLine()
+                SettingsRow(
+                    "高级液态玻璃",
+                    "Apple Liquid Glass 风格：镜面边缘光、折光色散，播放时随音律流动（主力版专属；关闭后使用经典渐变玻璃）",
+                ) {
+                    SwitchBox(checked = UI.liquidGlass, onChange = { on ->
+                        UI.liquidGlass = on
+                        com.cloudy.music.Prefs.putBool("liquid_glass_advanced", on)
+                    })
+                }
+            }
             DividerLine()
             SettingsRow("动效", "关：全部静态 · 精简：省电 · 完整：背景跟随屏幕刷新率（120Hz 屏即 120Hz）") {
                 SegmentedControl(
@@ -251,7 +263,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.18 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.19 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 
