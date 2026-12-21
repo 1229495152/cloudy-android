@@ -12,6 +12,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +25,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,9 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
@@ -44,6 +50,7 @@ import com.cloudy.music.ui.HighRefresh
 import com.cloudy.music.ui.Immersive
 import com.cloudy.music.ui.JellyHost
 import com.cloudy.music.ui.LoginDialog
+import com.cloudy.music.ui.MiniPlayerBar
 import com.cloudy.music.ui.NowPlayingScreen
 import com.cloudy.music.ui.PlaylistScreen
 import com.cloudy.music.ui.SettingsScreen
@@ -214,17 +221,41 @@ private fun Root() {
             // 歌单 / 我喜欢的音乐 曲目页：放在正在播放页之下，这样在歌单页点底部迷你播放器
             // 可以直接在其上方展开正在播放页；关闭播放页后仍回到歌单页。
             val pref = UI.playlistOpen
-            // 歌单详情页的进入 / 退出动画（从右滑入 + 淡入；退出反向滑出）
+            // 歌单详情页的进入 / 退出动画：整页从顶部往下拉出（slideInVertically 从 -it 到 0）+ 淡入；退出反向向上收回
             val lastPlaylistRef = remember { mutableStateOf<PlaylistRef?>(null) }
             if (pref != null) lastPlaylistRef.value = pref
             AnimatedVisibility(
                 visible = pref != null && overlay,
                 enter = if (UI.motion == MotionLevel.OFF) EnterTransition.None
-                else slideInHorizontally(tween(380, easing = MotionTokens.ease)) { it } + fadeIn(tween(260, easing = MotionTokens.ease)),
+                else slideInVertically(tween(420, easing = MotionTokens.ease)) { -it } + fadeIn(tween(260, easing = MotionTokens.ease)),
                 exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
-                else slideOutHorizontally(tween(MotionTokens.LEAVE, easing = MotionTokens.ease)) { it } + fadeOut(tween(MotionTokens.LEAVE)),
+                else slideOutVertically(tween(MotionTokens.LEAVE, easing = MotionTokens.ease)) { -it } + fadeOut(tween(MotionTokens.LEAVE)),
             ) {
                 lastPlaylistRef.value?.let { pRef -> PlaylistScreen(pRef, onClose = { UI.playlistOpen = null }) }
+            }
+
+            // 全局唯一的迷你播放器：普通页面与歌单详情页共用同一个实例（不是重建一个新的），
+            // 打开 / 关闭歌单页时位置、宽度平滑过渡到详情页 / 普通页面的目标位置。
+            val wideLayout = landscape
+            val playlistShowing = UI.playlistOpen != null && overlay
+            val miniBottom by animateDpAsState(
+                targetValue = if (!wideLayout && !playlistShowing) 58.dp else 0.dp,
+                animationSpec = if (UI.motion == MotionLevel.OFF) snap() else tween(440, easing = MotionTokens.ease),
+                label = "miniBottom",
+            )
+            val miniStart by animateDpAsState(
+                targetValue = if (wideLayout && !playlistShowing) 84.dp else 0.dp,
+                animationSpec = if (UI.motion == MotionLevel.OFF) snap() else tween(440, easing = MotionTokens.ease),
+                label = "miniStart",
+            )
+            if (overlay) {
+                Box(
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(start = miniStart, bottom = miniBottom)
+                        .fillMaxWidth()
+                ) {
+                    MiniPlayerBar()
+                }
             }
 
             // 正在播放页：横竖屏都在页面内部做「从迷你条位置展开」的揭示动画，

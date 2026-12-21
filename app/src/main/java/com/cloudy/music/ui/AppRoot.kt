@@ -187,9 +187,7 @@ fun CloudyApp() {
                                     }) {
                                         PageHost(Modifier.fillMaxSize())
                                     }
-                                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                        MiniPlayerBar()
-                                    }
+                                    // 迷你播放器已提升到 Root 全局单实例（普通页面 / 歌单页共用同一个，位置平滑移动）
                                 }
                             }
                         } else {
@@ -199,8 +197,7 @@ fun CloudyApp() {
                             }) {
                                 PageHost(Modifier.fillMaxSize())
                                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                                    // 迷你条始终保留在底层：播放页从它展开/收回时，两端的画面完全重合，移除覆盖层不闪
-                                    MiniPlayerBar()
+                                    // 迷你播放器已提升到 Root 全局单实例（普通页面 / 歌单页共用同一个，位置平滑移动）
                                     BottomNav()
                                 }
                             }

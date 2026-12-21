@@ -18,10 +18,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cloudy.music.BuildConfig
@@ -54,10 +51,13 @@ import kotlin.math.sin
  *  - 可在 设置 → 外观与动效 → 高级液态玻璃 开关；关闭后走经典渐变玻璃
  * 兼容版（BuildConfig.APPLICATION_ID 不同）完全没有这个效果。
  *
- * 音律律动：玻璃体本身保持干净、通透的静态质感，只有边缘在播放时变成随音律流动的水波：
- *  - 迷你播放器：只有上边缘中间一小段（[MusicWaveEdge] + topWaveGap）；
- *  - 竖屏详情页封面液态玻璃边框：四周整圈（[PerimeterWaveEdge] + fullWaveGap）。
- * 振幅由「律动档位」（UI.rhythmLevel：关闭/轻柔/标准/强/超强）与播放节拍能量共同决定。
+ * 音律律动（只保留一层动态波形，律动时不再有任何静态描边/边框线）：
+ *  - 播放时（波可见），带律动的玻璃表面由「羽化边缘的玻璃体 + 一条水波波形」组成：
+ *    边缘光与硬边界全部让位，玻璃体用 AGSL 把外缘 3.2dp 羽化淡出，所以看不到静止的一圈边框；
+ *  - 迷你播放器：只有上边缘中间一小段波形（[MusicWaveEdge]）；
+ *  - 竖屏详情页封面液态玻璃边框：四周整圈波形（[PerimeterWaveEdge]）；
+ *  - 暂停 / 动效关 / 律动档位关闭时波形消失，恢复原来的静态玻璃与边缘光。
+ * 振幅由律动档位 UI.rhythmLevel（关闭/轻柔/标准/强/超强）与播放节拍能量共同决定。
  */
 object LiquidGlass {
     /** 是否为主力版（拥有高级液态玻璃能力）。 */
@@ -120,15 +120,13 @@ fun LiquidGlassFlowDriver() {
     }
 }
 
-/** 迷你播放器波形带占据上边缘的宽度（居中，约占 44%、最宽 360dp）；liquidGlass 的让位缺口与波形用同一公式。 */
+/** 迷你播放器波形带占据上边缘的宽度（居中，约占 44%、最宽 360dp）。 */
 private fun waveSpanPx(width: Float, density: Float): Float = minOf(width * 0.44f, 360f * density)
 
 /**
- * 迷你播放器的上边缘中间一小段水波波形（随音律流动）：
- * 参考 GitHub 音频波形可视化（Andbal23/dynamic-music-pill、evan-moon/simple-waveform-visualizer）的通用做法：
- * 居中一条波形带，两端用 sin³ 包络收束到 0，能量驱动振幅。
- *  - 只有一层波形：基线落在玻璃顶边发丝高光高度（0.75dp），只向下起伏；两端与静态顶边无缝相接。
- *  - 两组水平行进的波 + 一组小谐波；振幅 = 5.2dp × 档位倍率 × 节拍能量。
+ * 迷你播放器的上边缘中间一小段水波波形（随音律流动）。
+ * 只有一层波形：基线落在玻璃顶边高度（0.75dp），只向下起伏；两端用 sin³ 包络收束到 0；
+ * 振幅 = 5.2dp × 档位倍率 × 节拍能量。
  */
 @Composable
 fun MusicWaveEdge(modifier: Modifier = Modifier) {
@@ -145,7 +143,7 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
         val span = waveSpanPx(w, density)
         if (span <= 4f) return@Canvas
         val x0 = (w - span) / 2f
-        val baseY = 0.75.dp.toPx() // 与玻璃顶边发丝高光同高
+        val baseY = 0.75.dp.toPx()
         val maxAmp = minOf(5.2.dp.toPx() * scale * e, h * 0.5f)
         val steps = 64
         val main = Path()
@@ -153,12 +151,11 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
             val u = i / steps.toFloat()
             val x = x0 + u * span
             val bell = sin(PI * u).toFloat()
-            val env = bell * bell * bell // 两端平滑收束到 0：无缝接回静态顶边
+            val env = bell * bell * bell
             val phase = u * 2f * PI.toFloat() * 2.0f
             val v = 0.58f * sin(phase - t * 2.8f) +
                 0.28f * sin(phase * 1.85f + t * 3.6f + 1.3f) +
                 0.14f * sin(phase * 3.0f - t * 5.1f + 0.5f)
-            // 只向下起伏：0 表示贴着顶边，波峰朝玻璃内侧
             val y = baseY + env * maxAmp * (0.50f + 0.50f * v)
             if (i == 0) main.moveTo(x, y) else main.lineTo(x, y)
         }
@@ -179,9 +176,9 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
 
 /**
  * 竖屏详情页封面液态玻璃边框的「四周整圈」水波波形：
- * 沿圆角矩形外缘（顶边发丝线位置）按 2.5dp 步长采样，每一点沿法线向玻璃内侧位移，
- * 位移 = 振幅 × (0.55 + 0.45 × 三组行进波叠加)，所以四周都有起伏、波峰沿整圈流动；
- * 位移只向内（最多 8dp，小于封面边框 9dp 的内边距），不会画到封面上。玻璃体本身不动。
+ * 沿圆角矩形外缘按 2.5dp 步长采样，每一点沿法线向玻璃内侧位移，
+ * 位移 = 振幅 × (0.55 + 0.45 × 三组行进波叠加)，四周都有起伏、波峰沿整圈流动；
+ * 位移只向内（最多 8dp，小于封面边框 9dp 的内边距），不会画到封面上。
  */
 @Composable
 fun PerimeterWaveEdge(
@@ -217,7 +214,6 @@ fun PerimeterWaveEdge(
         val arc = radius * halfPi
         val perimeter = 2f * straightH + 2f * straightV + 4f * arc
         if (perimeter <= 1f) return@Canvas
-        // 振幅随档位倍率放大，但不超过玻璃边框内边距（不会盖到封面）
         val amp = minOf(maxInset.toPx(), 4.6.dp.toPx() * scale * e)
         val k1 = 2f * PI.toFloat() / 46.dp.toPx()
         val k2 = 2f * PI.toFloat() / 27.dp.toPx()
@@ -231,7 +227,6 @@ fun PerimeterWaveEdge(
             var py: Float
             var nx: Float
             var ny: Float
-            // 顺时针：上直边 → 右上圆角 → 右直边 → 右下圆角 → 下直边 → 左下圆角 → 左直边 → 左上圆角
             if (rem < straightH) {
                 px = x0 + rem; py = top; nx = 0f; ny = -1f
             } else {
@@ -272,11 +267,10 @@ fun PerimeterWaveEdge(
                     }
                 }
             }
-            // 四周都有波形：三组行进波叠加（一正一反，波长不同）
             val wave = 0.52f * sin(k1 * s - 2.6f * t) +
                 0.30f * sin(k2 * s + 3.4f * t + 1.1f) +
                 0.18f * sin(k3 * s - 4.6f * t + 2.3f)
-            val disp = amp * (0.55f + 0.45f * wave) // 只向玻璃内侧起伏
+            val disp = amp * (0.55f + 0.45f * wave)
             val fx = px - nx * disp
             val fy = py - ny * disp
             if (i == 0) path.moveTo(fx, fy) else path.lineTo(fx, fy)
@@ -296,6 +290,7 @@ fun PerimeterWaveEdge(
     }
 }
 
+/** 静态玻璃体的边缘光（API 33+）。 */
 private const val GLASS_AGSL = """
 uniform float2 size;
 uniform float radius;
@@ -332,12 +327,10 @@ half4 main(float2 fragCoord) {
     float spec = smoothstep(0.0, 0.65, ndl);
     float opp = smoothstep(0.0, 0.9, -ndl);
 
-    // 边缘折射带：越靠边越亮；三通道带宽略有差异 → 轻微色散
     float rimR = 1.0 - smoothstep(0.0, rimWidth * (1.0 + 0.35 * dispersion), d);
     float rimG = 1.0 - smoothstep(0.0, rimWidth, d);
     float rimB = 1.0 - smoothstep(0.0, rimWidth * (1.0 - 0.30 * dispersion), d);
 
-    // 内壁折射内晕：指数衰减的柔光，受光侧更明显
     float glow = exp(-d / max(rimWidth * 5.0, 0.001)) * (0.25 + 0.75 * spec);
 
     float aR = rimR * (0.06 + 0.60 * spec + 0.08 * opp) + glow * 0.045;
@@ -349,19 +342,69 @@ half4 main(float2 fragCoord) {
     if (a < 0.002) {
         return half4(0.0);
     }
-    // 预乘输出：通道比例差异让边缘带出很淡的折光色
     return half4(highlightColor * ca, a);
 }
 """
 
 /**
- * 给卡片套上主力版液态玻璃表面（自带 clip / 底色 / 边缘光）；静态、干净。
+ * 律动中玻璃体的填充（API 33+）：白霜竖向渐变 + 左上柔光，外缘 feather 像素平滑羽化到透明，
+ * 所以玻璃体边界是软的、没有任何静止的轮廓线——画面里唯一清晰的边就是那条动态水波。
+ */
+private const val GLASS_FILL_AGSL = """
+uniform float2 size;
+uniform float radius;
+uniform float feather;
+uniform float3 cTop;
+uniform float aTop;
+uniform float3 cMid;
+uniform float aMid;
+uniform float3 cBot;
+uniform float aBot;
+uniform float2 sheenCenter;
+uniform float sheenRadius;
+uniform float3 sheenColor;
+uniform float sheenAlpha;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+half4 main(float2 fragCoord) {
+    float2 p = fragCoord - size * 0.5;
+    float sd = sdRoundRect(p, size * 0.5, radius);
+    float d = -sd;
+    if (d <= 0.0) return half4(0.0);
+    float m = smoothstep(0.0, max(feather, 0.001), d);
+    float v = clamp(fragCoord.y / max(size.y, 1.0), 0.0, 1.0);
+    float3 col;
+    float a;
+    if (v < 0.5) {
+        float k = v * 2.0;
+        col = mix(cTop, cMid, k);
+        a = mix(aTop, aMid, k);
+    } else {
+        float k = (v - 0.5) * 2.0;
+        col = mix(cMid, cBot, k);
+        a = mix(aMid, aBot, k);
+    }
+    float s = clamp(1.0 - distance(fragCoord, sheenCenter) / max(sheenRadius, 1.0), 0.0, 1.0);
+    float sa = s * sheenAlpha;
+    col = col + sheenColor * sa;
+    a = clamp(a + sa * 0.35, 0.0, 1.0);
+    a *= m;
+    return half4(clamp(col, 0.0, 1.0) * a, a);
+}
+"""
+
+/**
+ * 给卡片套上主力版液态玻璃表面。
  * @param corner 圆角
  * @param intensity 高光强度
  * @param rim 边缘光宽度
- * @param topWaveGap 播放时把上边缘中间一小段（与 [MusicWaveEdge] 相同宽度）的静态边缘光让给水波波形
- * @param fullWaveGap 播放时整圈静态边缘光都让给四周水波波形（[PerimeterWaveEdge]）
- * 波形不可见（暂停 / 动效关 / 律动档位关闭）时自动恢复静态边缘光。
+ * @param topWaveGap 这张卡片有「上边缘中间一小段」律动（迷你播放器）：律动可见时静态边缘光与硬边界全部让位
+ * @param fullWaveGap 这张卡片有「四周整圈」律动（竖屏封面边框）：同样让位，只剩羽化玻璃体 + 动态波形
+ * 波形不可见（暂停 / 动效关 / 律动档位关闭）时恢复静态玻璃与边缘光。
  */
 @SuppressLint("NewApi")
 @Composable
@@ -377,20 +420,17 @@ fun Modifier.liquidGlass(
     val dark = p.dark
     val shape = RoundedCornerShape(corner)
 
-    // 玻璃体：上亮下略沉的通透白霜（深色主题下是低透明度白，浅色主题下是高透明度白）
     val fillColors = if (dark) listOf(
         Color(0x40FFFFFF), Color(0x16FFFFFF), Color(0x12FFFFFF), Color(0x2BFFFFFF),
     ) else listOf(
         Color(0xF5FFFFFF), Color(0xDBFFFFFF), Color(0xE3FFFFFF), Color(0xF2FFFFFF),
     )
-    // 左上角柔光
     val sheenColors = if (dark) listOf(
         Color(0x2EFFFFFF), Color(0x0AFFFFFF), Color(0x00FFFFFF),
     ) else listOf(
         Color(0x99FFFFFF), Color(0x22FFFFFF), Color(0x00FFFFFF),
     )
 
-    // AGSL 镜面边缘光（API 33+），API 31/32 用渐变描边近似
     val shader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(GLASS_AGSL) }
@@ -399,95 +439,127 @@ fun Modifier.liquidGlass(
         } else null
     }
     val shaderBrush = remember(shader) { shader?.let { ShaderBrush(it) } }
+    val fillShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(GLASS_FILL_AGSL) }
+                .onFailure { android.util.Log.w("CloudyGlass", "fill AGSL compile failed: ${it.message}") }
+                .getOrNull()
+        } else null
+    }
+    val fillShaderBrush = remember(fillShader) { fillShader?.let { ShaderBrush(it) } }
     val rimLevel = if (dark) 1f else 0.85f
+    val waveSurface = topWaveGap || fullWaveGap
 
     return this
         .clip(shape)
         .drawBehind {
             val r = corner.toPx()
-            drawRoundRect(
-                brush = Brush.verticalGradient(fillColors),
-                cornerRadius = CornerRadius(r, r),
-            )
-            drawRoundRect(
-                brush = Brush.radialGradient(
-                    sheenColors,
-                    center = Offset(size.width * 0.18f, size.height * 0.02f),
-                    radius = size.width * 0.9f,
-                ),
-                cornerRadius = CornerRadius(r, r),
-            )
+            val waveOn = waveSurface && UI.rhythmLevel > 0 && LiquidGlassFlow.energy > 0.012f
+            if (waveOn) {
+                // 律动中：羽化边缘的玻璃体（没有任何硬边界/描边）
+                val fs = fillShader
+                val fb = fillShaderBrush
+                if (fs != null && fb != null) {
+                    runCatching {
+                        val top = fillColors[0]
+                        val mid = fillColors[1]
+                        val bot = fillColors[3]
+                        fs.setFloatUniform("size", size.width, size.height)
+                        fs.setFloatUniform("radius", r)
+                        fs.setFloatUniform("feather", 3.2.dp.toPx())
+                        fs.setFloatUniform("cTop", top.red, top.green, top.blue)
+                        fs.setFloatUniform("aTop", top.alpha)
+                        fs.setFloatUniform("cMid", mid.red, mid.green, mid.blue)
+                        fs.setFloatUniform("aMid", mid.alpha)
+                        fs.setFloatUniform("cBot", bot.red, bot.green, bot.blue)
+                        fs.setFloatUniform("aBot", bot.alpha)
+                        fs.setFloatUniform("sheenCenter", size.width * 0.18f, size.height * 0.02f)
+                        fs.setFloatUniform("sheenRadius", size.width * 0.9f)
+                        fs.setFloatUniform("sheenColor", 1f, 1f, 1f)
+                        fs.setFloatUniform("sheenAlpha", sheenColors[0].alpha)
+                        drawRect(brush = fb, size = size)
+                    }
+                } else {
+                    // API 31/32 回退：半透明玻璃体，不画任何边缘光
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(fillColors),
+                        cornerRadius = CornerRadius(r, r),
+                    )
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            sheenColors,
+                            center = Offset(size.width * 0.18f, size.height * 0.02f),
+                            radius = size.width * 0.9f,
+                        ),
+                        cornerRadius = CornerRadius(r, r),
+                    )
+                }
+            } else {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(fillColors),
+                    cornerRadius = CornerRadius(r, r),
+                )
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        sheenColors,
+                        center = Offset(size.width * 0.18f, size.height * 0.02f),
+                        radius = size.width * 0.9f,
+                    ),
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
         }
         .drawWithContent {
             drawContent()
+            val waveOn = waveSurface && UI.rhythmLevel > 0 && LiquidGlassFlow.energy > 0.012f
+            if (waveOn) {
+                // 律动可见：不画任何静态边缘光/描边，唯一的边是 Canvas 画出的动态波形
+                return@drawWithContent
+            }
             val r = corner.toPx()
             val rw = rim.toPx()
             val w = size.width
             val h = size.height
-            fun DrawScope.drawRim() {
-                val sb = shaderBrush
-                if (shader != null && sb != null) {
-                    runCatching {
-                        shader.setFloatUniform("size", w, h)
-                        shader.setFloatUniform("radius", r)
-                        shader.setFloatUniform("rimWidth", rw * 1.35f)
-                        shader.setFloatUniform("lightDir", -0.45f, -0.89f)
-                        shader.setFloatUniform("highlightColor", rimLevel, rimLevel, rimLevel)
-                        shader.setFloatUniform("intensity", 0.95f * intensity)
-                        shader.setFloatUniform("dispersion", 0.9f)
-                        drawRect(brush = sb, size = size)
-                    }
-                } else {
-                    // API 31/32 回退：用渐变描边近似边缘受光与内晕
-                    val tint = if (dark) Color.White else Color(0xFFC4DBFF)
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            listOf(tint.copy(alpha = 0.30f * intensity), Color.Transparent, tint.copy(alpha = 0.05f * intensity)),
-                            start = Offset(0f, 0f),
-                            end = Offset(w * 0.55f, h * 0.7f),
-                        ),
-                        topLeft = Offset(rw * 1.3f, rw * 1.3f),
-                        size = Size((w - rw * 2.6f).coerceAtLeast(0f), (h - rw * 2.6f).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius((r - rw * 1.3f).coerceAtLeast(0f), (r - rw * 1.3f).coerceAtLeast(0f)),
-                        style = Stroke(rw * 2.2f),
-                    )
+            val sb = shaderBrush
+            if (shader != null && sb != null) {
+                runCatching {
+                    shader.setFloatUniform("size", w, h)
+                    shader.setFloatUniform("radius", r)
+                    shader.setFloatUniform("rimWidth", rw * 1.35f)
+                    shader.setFloatUniform("lightDir", -0.45f, -0.89f)
+                    shader.setFloatUniform("highlightColor", rimLevel, rimLevel, rimLevel)
+                    shader.setFloatUniform("intensity", 0.95f * intensity)
+                    shader.setFloatUniform("dispersion", 0.9f)
+                    drawRect(brush = sb, size = size)
                 }
-                // 外圈发丝高光边：左上亮、右下弱
+            } else {
+                val tint = if (dark) Color.White else Color(0xFFC4DBFF)
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (if (dark) 0.70f else 0.85f) * intensity * rimLevel.coerceAtMost(1f)),
-                            Color.White.copy(alpha = 0.10f * intensity),
-                            Color.White.copy(alpha = 0.34f * intensity * rimLevel.coerceAtMost(1f)),
-                        ),
+                        listOf(tint.copy(alpha = 0.30f * intensity), Color.Transparent, tint.copy(alpha = 0.05f * intensity)),
                         start = Offset(0f, 0f),
-                        end = Offset(w, h),
+                        end = Offset(w * 0.55f, h * 0.7f),
                     ),
-                    topLeft = Offset(rw / 2f, rw / 2f),
-                    size = Size((w - rw).coerceAtLeast(0f), (h - rw).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius((r - rw / 2f).coerceAtLeast(0f), (r - rw / 2f).coerceAtLeast(0f)),
-                    style = Stroke(rw),
+                    topLeft = Offset(rw * 1.3f, rw * 1.3f),
+                    size = Size((w - rw * 2.6f).coerceAtLeast(0f), (h - rw * 2.6f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((r - rw * 1.3f).coerceAtLeast(0f), (r - rw * 1.3f).coerceAtLeast(0f)),
+                    style = Stroke(rw * 2.2f),
                 )
             }
-            val waveVisible = UI.rhythmLevel > 0 && LiquidGlassFlow.energy > 0.012f
-            when {
-                fullWaveGap && waveVisible -> {
-                    // 整圈静态边缘光全部让位给四周的水波波形
-                }
-                topWaveGap && waveVisible -> {
-                    // 上边缘中间一段不做静态边缘光（让给水波波形）
-                    val span = waveSpanPx(w, density)
-                    val gap = Path().apply {
-                        addRect(
-                            Rect(
-                                Offset((w - span) / 2f, -24.dp.toPx()),
-                                Size(span, 24.dp.toPx() + 12.dp.toPx()),
-                            )
-                        )
-                    }
-                    clipPath(gap, ClipOp.Difference) { drawRim() }
-                }
-                else -> drawRim()
-            }
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (if (dark) 0.70f else 0.85f) * intensity * rimLevel.coerceAtMost(1f)),
+                        Color.White.copy(alpha = 0.10f * intensity),
+                        Color.White.copy(alpha = 0.34f * intensity * rimLevel.coerceAtMost(1f)),
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h),
+                ),
+                topLeft = Offset(rw / 2f, rw / 2f),
+                size = Size((w - rw).coerceAtLeast(0f), (h - rw).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius((r - rw / 2f).coerceAtLeast(0f), (r - rw / 2f).coerceAtLeast(0f)),
+                style = Stroke(rw),
+            )
         }
 }
