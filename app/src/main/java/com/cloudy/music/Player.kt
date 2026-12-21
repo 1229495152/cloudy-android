@@ -57,6 +57,18 @@ object Player {
     var toast by mutableStateOf<String?>(null)
     var playMode by mutableStateOf(PlayMode.ORDER)
 
+    /**
+     * 当前队列若是「私人FM / 心动模式」这种无限电台，这里是它的接口 mode（DEFAULT / FAMILIAR / aidj）；
+     * 普通歌单 / 榜单队列为 null。FM 队列快播完时会自动再拉一批追加到队列尾，实现一直播。
+     */
+    var fmApi by mutableStateOf<String?>(null)
+        private set
+    /** 每次换队列自增：防止旧的 FM 拉取结果串到新队列里。 */
+    private var fmToken = 0
+    private var fmLoading = false
+    private var fmFetchingNext = false
+    private var fmFailStreak = 0
+
     private var tickJob: kotlinx.coroutines.Job? = null
 
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -215,15 +227,29 @@ object Player {
     /** 仅主力版（applicationId = com.cloudy.music）启用；兼容版保持原样。 */
     private val jellyEnabled: Boolean get() = BuildConfig.APPLICATION_ID == "com.cloudy.music"
 
-    fun setQueue(list: List<Track>, start: Int) {
+    /**
+     * 开始播放一个队列。
+     * @param fmMode 非空表示这是「私人FM / 心动模式」电台队列（值为接口 mode），播到队尾会自动续拉下一批。
+     */
+    fun setQueue(list: List<Track>, start: Int, fmMode: String? = null) {
         if (list.isEmpty() || start !in list.indices) return
         val target = list[start]
         if (jellyEnabled && target.id != current?.id) {
             // 先只弹果冻方块并飞入迷你播放器；动画结束由 commitPendingJelly 真正切换新歌
-            jellyCue = JellyCue(list, start, target, ++jellySeq)
+            jellyCue = JellyCue(list, start, target, ++jellySeq, fmMode)
             return
         }
         jellyCue = null
+        applyQueue(list, start, fmMode)
+    }
+
+    /** 真正换队列（切换 FM 状态、作废旧 FM 拉取请求）。 */
+    private fun applyQueue(list: List<Track>, start: Int, fmMode: String?) {
+        fmToken++
+        fmApi = fmMode
+        fmLoading = false
+        fmFetchingNext = false
+        fmFailStreak = 0
         queue = list
         playAt(start)
     }
@@ -233,8 +259,73 @@ object Player {
         val cue = jellyCue ?: return
         if (cue.seq != seq) return
         jellyCue = null
-        queue = cue.queue
-        playAt(cue.index)
+        applyQueue(cue.queue, cue.index, cue.fmMode)
+    }
+
+    /**
+     * 私人FM：队列快见底（当前歌之后不足 2 首）时后台再拉一批追加到队尾。
+     * 接口每次返回 1–3 首（匿名 1 首、登录 3 首），这里循环补到至少还有 2 首待播；过滤本次队列里已有的歌。
+     */
+    private fun maybePrefetchFm() {
+        val api = fmApi ?: return
+        if (fmLoading) return
+        if (queue.size - 1 - index >= 2) return
+        fmLoading = true
+        val token = fmToken
+        scope.launch {
+            val existing = queue.mapTo(HashSet()) { it.id }
+            var attempts = 0
+            try {
+                while (attempts < 4 && fmToken == token && queue.size - 1 - index < 2) {
+                    attempts++
+                    val more = withContext(Dispatchers.IO) {
+                        runCatching { NetEase.fmSongs(api) }.getOrDefault(emptyList())
+                    }
+                    if (fmToken != token) return@launch
+                    if (more.isEmpty()) break
+                    val fresh = more.filter { existing.add(it.id) }
+                    if (fresh.isNotEmpty()) queue = queue + fresh
+                }
+            } finally {
+                if (fmToken == token) fmLoading = false
+            }
+        }
+    }
+
+    /**
+     * 私人FM：播放到队尾（或手动下一首到队尾）时，队列里已无下一首 → 现拉一批、追加并播新批第一首。
+     */
+    private fun fmFetchAndPlayNext() {
+        val api = fmApi ?: return
+        if (fmFetchingNext) return
+        fmFetchingNext = true
+        val token = fmToken
+        val gen = playGeneration
+        scope.launch {
+            val existing = queue.mapTo(HashSet()) { it.id }
+            var fresh: List<Track> = emptyList()
+            var tries = 0
+            while (tries < 4 && fresh.isEmpty() && fmToken == token) {
+                tries++
+                val more = withContext(Dispatchers.IO) {
+                    runCatching { NetEase.fmSongs(api) }.getOrDefault(emptyList())
+                }
+                if (fmToken != token) { fmFetchingNext = false; return@launch }
+                fresh = more.filter { existing.add(it.id) }
+            }
+            fmFetchingNext = false
+            if (fmToken != token || fmApi == null) return@launch
+            if (fresh.isNotEmpty()) {
+                val nextIndex = queue.size
+                queue = queue + fresh
+                // 拉取期间用户若已手动切到别的歌，就只补充队列，不抢播放
+                if (playGeneration == gen) playAt(nextIndex)
+            } else if (playGeneration == gen) {
+                playing = false
+                appContext?.let { PlaybackService.update(it, current, false) }
+                toast = "私人FM 暂时没有更多歌曲了，稍后再试"
+            }
+        }
     }
 
     fun playAt(i: Int) {
@@ -252,6 +343,8 @@ object Player {
         try { exo?.release() } catch (_: Exception) {}
         exo = null
         startTick()
+        // 私人FM / 心动模式：快播到队尾时提前补货，保证一直能播下去
+        if (fmApi != null) maybePrefetchFm()
         scope.launch {
             lyric = null
             try {
@@ -266,6 +359,14 @@ object Player {
                     playing = false
                     PlaybackService.update(ctx, t, false)
                     android.util.Log.w(TAG, "no url for id=${t.id} ${t.name}")
+                    // 私人FM：遇到拿不到地址的歌自动跳过（连续失败 3 次就停下提示，避免死循环）
+                    if (fmApi != null && fmFailStreak < 3) {
+                        fmFailStreak++
+                        scope.launch {
+                            delay(700)
+                            if (gen == playGeneration && fmApi != null) next()
+                        }
+                    }
                     return@launch
                 }
                 startPlayer(ctx, url, t)
@@ -295,8 +396,20 @@ object Player {
         }
         val anon = runCatching { NetEase.songUrl(t.id, wanted.level, withCookie = false) }.getOrNull()
             ?: runCatching { NetEase.songUrl(t.id, "standard", withCookie = false) }.getOrNull()
-        android.util.Log.d(TAG, "stream url: anonymous ${if (anon == null) "null" else "ok"}")
-        anon
+        if (anon != null) {
+            android.util.Log.d(TAG, "stream url: anonymous ok")
+            return@withContext anon
+        }
+        // 匿名 web 接口被风控（如 code -462）时，退回 EAPI 协议再试：先标准档，再较高档
+        for (lv in listOf("standard", "higher")) {
+            val viaEapi = runCatching { NetEase.songUrlEapi(t.id, lv) }.getOrNull()
+            if (viaEapi != null && NetEase.audioReachable(viaEapi)) {
+                android.util.Log.d(TAG, "stream url: anonymous eapi level=$lv ok")
+                return@withContext viaEapi
+            }
+        }
+        android.util.Log.d(TAG, "stream url: anonymous null")
+        null
     }
 
     private fun startPlayer(ctx: Context, url: String, t: Track) {
@@ -328,6 +441,7 @@ object Player {
                     when (state) {
                         Player.STATE_READY -> {
                             prepared = true
+                            fmFailStreak = 0
                             if (p.duration != C.TIME_UNSET && p.duration > 0) durationMs = p.duration
                             p.playWhenReady = playing
                             PlaybackService.update(ctx, t, playing)
@@ -430,6 +544,11 @@ object Player {
 
     private fun onTrackEnded() {
         if (queue.isEmpty()) return
+        if (fmApi != null) {
+            // 私人FM / 心动模式：像电台一样一首接一首，不按歌单模式停；到队尾自动续拉下一批
+            if (index < queue.size - 1) playAt(index + 1) else fmFetchAndPlayNext()
+            return
+        }
         when (playMode) {
             PlayMode.REPEAT_ONE -> playAt(index)
             PlayMode.SHUFFLE -> playAt(randomOther())
@@ -448,6 +567,11 @@ object Player {
     fun next() {
         if (queue.isEmpty()) return
         jellyCue = null
+        if (fmApi != null) {
+            // 私人FM / 心动模式：下一首；已是队尾则先拉新一批再播
+            if (index < queue.size - 1) playAt(index + 1) else fmFetchAndPlayNext()
+            return
+        }
         when (playMode) {
             PlayMode.SHUFFLE -> playAt(randomOther())
             else -> playAt(if (index < queue.size - 1) index + 1 else 0)
@@ -457,6 +581,11 @@ object Player {
     fun prev() {
         if (queue.isEmpty()) return
         jellyCue = null
+        if (fmApi != null) {
+            // 私人FM：回到上一首；已在第一首则重播当前这首（不循环回队尾）
+            playAt(if (index > 0) index - 1 else index)
+            return
+        }
         when (playMode) {
             PlayMode.SHUFFLE -> playAt(randomOther())
             else -> playAt(if (index > 0) index - 1 else queue.size - 1)

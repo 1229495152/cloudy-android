@@ -196,6 +196,9 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
         }
     }
 
+    // 正在播放的正是当前模式的FM/心动队列时，面板直接显示 Player 里不断补货的实时队列
+    val liveFm = Player.fmApi == fmMode.api && Player.queue.isNotEmpty()
+
     Box(Modifier.fillMaxSize().background(Color(0xFF08080A))) {
         Backdrop(UI.backdrop, tint, Player.playing)
 
@@ -218,13 +221,14 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
                 track = track,
                 onCloseDetail = { detailOpen = false },
                 onPickSong = { id, idx ->
-                    val list = songs[id]
+                    val list = if (id == CAR_FM_LIST_ID && liveFm) Player.queue else songs[id]
                     if (list != null && idx in list.indices) {
-                        Player.setQueue(list, idx)
+                        Player.setQueue(list, idx, fmMode = if (id == CAR_FM_LIST_ID) fmMode.api else null)
                         detailOpen = false
                     }
                 },
                 fmMode = fmMode,
+                fmQueue = if (liveFm) Player.queue else null,
                 onPickFmMode = { loadFmMode(it) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -269,6 +273,7 @@ private fun CarStage(
     onCloseDetail: () -> Unit,
     onPickSong: (Long, Int) -> Unit,
     fmMode: FmMode,
+    fmQueue: List<Track>? = null,
     onPickFmMode: (FmMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -281,8 +286,9 @@ private fun CarStage(
     )
     val cur = selected
     val panelModifier = remember { Modifier.width(276.dp).fillMaxHeight() }
-    val curSongs = cur?.let { songs[it.id] } ?: emptyList()
-    val curLoading = cur != null && songsLoading && songs[cur.id] == null
+    val curSongs = if (cur != null && cur.id == CAR_FM_LIST_ID && fmQueue != null) fmQueue else cur?.let { songs[it.id] } ?: emptyList()
+    val curLoading = cur != null && songsLoading &&
+        (if (cur.id == CAR_FM_LIST_ID && fmQueue != null) false else songs[cur.id] == null)
     val onPlayStable = remember(cur?.id, onPickSong) { { idx: Int -> if (cur != null) onPickSong(cur.id, idx) } }
 
     // 用实际布局高度计算封面尺寸（受 MainActivity 的超宽屏密度缩放影响，LocalConfiguration
@@ -315,7 +321,8 @@ private fun CarStage(
                 Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
                     CenteredLyrics(
                         lyricsModifier,
-                        activeSize = 26, nearSize = 17, farSize = 13,
+                        // 车载 / 横屏完整播放页：歌词整体放大（车机观看距离远）
+                        activeSize = 34, nearSize = 21, farSize = 15,
                     )
                 }
             }

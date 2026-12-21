@@ -69,7 +69,11 @@ fun FmScreen() {
         loading = false
     }
 
-    val hero = songs.firstOrNull()
+    // 正在播放的正是当前模式的私人FM / 心动模式时，列表直接显示 Player 里不断补货的实时队列
+    // （新拉的歌会自动追加到尾部，列表随之变长，像电台一样一直播）
+    val liveQueue = Player.fmApi == mode.api && Player.queue.isNotEmpty()
+    val listed = if (liveQueue) Player.queue else songs
+    val hero = listed.firstOrNull()
     val shape = RoundedCornerShape(Corners.pane.dp)
     // 横屏：迷你播放器出现时内容动画上推留位，播放器隐藏后回落；竖屏维持原来的固定底部留白。
     val miniShown = Player.current != null
@@ -144,7 +148,7 @@ fun FmScreen() {
                 12, FontWeight.Normal, p.muted, maxLines = 1,
             )
             Spacer(Modifier.height(gap))
-            PressableCapsule(onClick = { if (songs.isNotEmpty()) Player.setQueue(songs, 0) }) {
+            PressableCapsule(onClick = { if (listed.isNotEmpty()) Player.setQueue(listed, 0, mode.api) }) {
                 Label("播放全部", 13, FontWeight.SemiBold, p.accent)
             }
         }
@@ -172,7 +176,7 @@ fun FmScreen() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("${mode.label} · 为你推荐", 13, FontWeight.SemiBold, p.text)
             Spacer(Modifier.weight(1f))
-            Label("${songs.size} 首", 11, FontWeight.Normal, p.faint)
+            Label("${listed.size} 首", 11, FontWeight.Normal, p.faint)
         }
     }
 
@@ -181,7 +185,7 @@ fun FmScreen() {
             modifier.fillMaxWidth().heightIn(min = 64.dp)
                 .clip(shape).background(glassFill()).border(1.dp, glassEdge(), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    Player.setQueue(songs, idx)
+                    Player.setQueue(listed, idx, mode.api)
                 }.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -196,14 +200,14 @@ fun FmScreen() {
     }
 
     @Composable fun SongList(modifier: Modifier = Modifier, even: Boolean = false) {
-        if (loading && songs.isEmpty()) {
+        if (loading && listed.isEmpty()) {
             Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Label("正在加载私人FM…", 12, FontWeight.Normal, p.muted)
             }
-        } else if (even && songs.isNotEmpty()) {
+        } else if (even && listed.isNotEmpty()) {
             // 横屏：歌曲卡片等分高度，把右栏铺满（FM 通常 3 首）
             Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                songs.forEachIndexed { idx, tr ->
+                listed.forEachIndexed { idx, tr ->
                     SongRow(tr, idx, Modifier.weight(1f))
                 }
             }
@@ -212,7 +216,7 @@ fun FmScreen() {
                 modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(songs) { idx, tr -> SongRow(tr, idx) }
+                itemsIndexed(listed) { idx, tr -> SongRow(tr, idx) }
             }
         }
     }
@@ -236,7 +240,7 @@ fun FmScreen() {
                 } else {
                     ListHeader()
                     Spacer(Modifier.height(8.dp))
-                    SongList(Modifier.weight(1f), even = songs.size in 1..5)
+                    SongList(Modifier.weight(1f), even = listed.size in 1..5)
                 }
             }
         }

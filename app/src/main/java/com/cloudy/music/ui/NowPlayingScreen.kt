@@ -345,7 +345,8 @@ private fun NowPlayingPortrait(
                     ) {
                         CenteredLyrics(
                             Modifier.fillMaxSize().padding(vertical = 6.dp),
-                            activeSize = 22, nearSize = 14, farSize = 11, showFar = false,
+                            // 竖屏播放页歌词也放大一档
+                            activeSize = 26, nearSize = 16, farSize = 12, showFar = false,
                         )
                     }
                 }

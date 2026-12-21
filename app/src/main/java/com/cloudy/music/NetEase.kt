@@ -315,6 +315,13 @@ object NetEase {
         return url.ifBlank { null }?.replace("http://", "https://")
     }
 
+    /**
+     * 匿名也能用的 EAPI 取流（PC 客户端协议）。
+     * 普通 web 匿名接口偶尔会被风控（返回 code -462 / data 为空），此时退回这里再试一次；
+     * 非会员/匿名一般能拿到标准或较高码率的完整流，VIP 专享的拿不到就返回 null。
+     */
+    fun songUrlEapi(id: Long, level: String = "standard"): String? = eapiSongUrl(id, level)
+
     /** Cloudy cloudy-netease/src/playback.ts address()：EAPI + encodeType（无损以上 flac，其余 mp3）。 */
     private fun eapiSongUrl(id: Long, level: String): String? {
         val enc = if (level == "lossless" || level == "hires" || level == "jymaster") "flac" else "mp3"

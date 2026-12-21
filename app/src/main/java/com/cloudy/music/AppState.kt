@@ -108,7 +108,11 @@ object CarGeom {
 }
 
 /** 主力版专属：点新歌后先弹出一个液态玻璃小方块（果冻质感）飞入迷你播放器，落位后才真正切歌。 */
-data class JellyCue(val queue: List<Track>, val index: Int, val track: Track, val seq: Long)
+data class JellyCue(
+    val queue: List<Track>, val index: Int, val track: Track, val seq: Long,
+    /** 私人FM / 心动模式的接口 mode；普通歌曲为 null。 */
+    val fmMode: String? = null,
+)
 
 /** 热评缓存：横竖屏来回切时不再重新拉取/闪空，头像也能从封面内存缓存直接命中。 */
 object CommentCache {
