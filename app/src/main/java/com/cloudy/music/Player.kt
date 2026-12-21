@@ -234,7 +234,8 @@ object Player {
     fun setQueue(list: List<Track>, start: Int, fmMode: String? = null) {
         if (list.isEmpty() || start !in list.indices) return
         val target = list[start]
-        if (jellyEnabled && target.id != current?.id) {
+        // 车载模式下直接切歌，不播果冻入仓动画
+        if (jellyEnabled && !UI.carMode && target.id != current?.id) {
             // 先只弹果冻方块并飞入迷你播放器；动画结束由 commitPendingJelly 真正切换新歌
             jellyCue = JellyCue(list, start, target, ++jellySeq, fmMode)
             return

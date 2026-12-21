@@ -59,6 +59,8 @@ private data class JellyPose(
 @Composable
 fun JellyHost() {
     if (!JELLY_ENABLED) return
+    // 车载模式下不显示果冻入仓动画（直接切歌）
+    if (UI.carMode) return
     val cue = Player.jellyCue ?: return
     key(cue.seq) { JellyTile(cue) }
 }

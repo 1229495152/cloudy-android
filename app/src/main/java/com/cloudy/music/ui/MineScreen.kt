@@ -1,5 +1,6 @@
 package com.cloudy.music.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -25,12 +26,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudy.music.Account
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
+import com.cloudy.music.MiniGeom
+import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
 import com.cloudy.music.PlaylistInfo
 import com.cloudy.music.PlaylistRef
@@ -318,6 +324,18 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
         animationSpec = tween(320),
         label = "playlistBottomPad",
     )
+    // 进入歌单页时迷你播放器的位置切换动画：从进入前普通页面的位置滑到歌单页底部位置
+    val startBar = remember { MiniGeom.bar?.takeIf { it.width > 1f && it.height > 1f } }
+    val barEnter = remember { Animatable(1f) }
+    var barTarget by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    LaunchedEffect(startBar) {
+        if (startBar == null) {
+            barEnter.snapTo(1f)
+            return@LaunchedEffect
+        }
+        barEnter.snapTo(0f)
+        barEnter.animateTo(1f, tween(440, easing = MotionTokens.ease))
+    }
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(
             Modifier.fillMaxSize()
@@ -361,6 +379,21 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
         }
         }
         // 歌单详情页也保留迷你播放器（横竖屏共用同一组件；点它照常展开正在播放页）
-        MiniPlayerBar(Modifier.align(Alignment.BottomCenter))
+        // 进场时从原页面的迷你播放器位置平移到歌单页底部位置（由外层 startBar → barTarget 的位移过渡）
+        Box(
+            Modifier.align(Alignment.BottomCenter)
+                .onGloballyPositioned { barTarget = it.boundsInRoot() }
+                .graphicsLayer {
+                    val s = startBar
+                    val t = barTarget
+                    if (s != null && t != null && barEnter.value < 1f) {
+                        val k = 1f - barEnter.value
+                        translationX = (s.left - t.left) * k
+                        translationY = (s.top - t.top) * k
+                    }
+                }
+        ) {
+            MiniPlayerBar()
+        }
     }
 }

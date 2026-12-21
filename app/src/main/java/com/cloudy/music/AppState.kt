@@ -91,6 +91,8 @@ object UI {
     var landscapeAutoCar by mutableStateOf(false)
     /** 设置：高级液态玻璃（主力版专属；默认开启，关闭后使用经典渐变玻璃）。 */
     var liquidGlass by mutableStateOf(true)
+    /** 设置：液态玻璃律动档位 0关闭 / 1轻柔 / 2标准 / 3强 / 4超强（默认 3 强）。 */
+    var rhythmLevel by mutableStateOf(3)
     /** 本次车载模式是否由「横屏自动打开」触发：转回竖屏 / 关掉开关时自动退出，手动退出不重入。 */
     var carAutoEntered by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */

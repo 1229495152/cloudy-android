@@ -142,6 +142,20 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         com.cloudy.music.Prefs.putBool("liquid_glass_advanced", on)
                     })
                 }
+                DividerLine()
+                SettingsRow(
+                    "律动档位",
+                    "关闭 / 轻柔 / 标准 / 强 / 超强：迷你播放器与竖屏封面液态玻璃的水波幅度档位（默认「强」）",
+                ) {
+                    SegmentedControl(
+                        options = listOf("关闭", "轻柔", "标准", "强", "超强"),
+                        selected = UI.rhythmLevel,
+                        onSelect = {
+                            UI.rhythmLevel = it
+                            com.cloudy.music.Prefs.putInt("rhythm_level", it)
+                        },
+                    )
+                }
             }
             DividerLine()
             SettingsRow("动效", "关：全部静态 · 精简：省电 · 完整：背景跟随屏幕刷新率（120Hz 屏即 120Hz）") {
@@ -263,7 +277,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.22 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.23 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 

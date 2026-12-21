@@ -40,6 +40,7 @@ import com.cloudy.music.Player
 import com.cloudy.music.UI
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -53,15 +54,25 @@ import kotlin.math.sin
  *  - 可在 设置 → 外观与动效 → 高级液态玻璃 开关；关闭后走经典渐变玻璃
  * 兼容版（BuildConfig.APPLICATION_ID 不同）完全没有这个效果。
  *
- * 音律律动：玻璃本身保持干净、通透的静态质感；播放时只有「上边缘中间一小段」从静态发丝高光
- * 变成一条随音律流动的水波波形（[MusicWaveEdge]）。liquidGlass(topWaveGap = true) 会在波形可见时
- * 把这一段静态边缘光让出来，波形两端与静态顶边同高相接，只有一层波形，没有静止的线叠在上面。
+ * 音律律动：玻璃体本身保持干净、通透的静态质感，只有边缘在播放时变成随音律流动的水波：
+ *  - 迷你播放器：只有上边缘中间一小段（[MusicWaveEdge] + topWaveGap）；
+ *  - 竖屏详情页封面液态玻璃边框：四周整圈（[PerimeterWaveEdge] + fullWaveGap）。
+ * 振幅由「律动档位」（UI.rhythmLevel：关闭/轻柔/标准/强/超强）与播放节拍能量共同决定。
  */
 object LiquidGlass {
     /** 是否为主力版（拥有高级液态玻璃能力）。 */
     val supported: Boolean get() = BuildConfig.APPLICATION_ID == "com.cloudy.music"
     /** 当前是否启用高级液态玻璃（受设置开关控制）。 */
     val enabled: Boolean get() = supported && UI.liquidGlass
+}
+
+/** 律动档位 → 振幅倍率（0 关闭 / 1 轻柔 / 2 标准 / 3 强 / 4 超强，默认 3 强）。 */
+fun rhythmScale(level: Int): Float = when (level) {
+    0 -> 0f
+    1 -> 0.8f
+    2 -> 1.15f
+    3 -> 1.6f
+    else -> 2.1f
 }
 
 /** 全局的律动相位 / 能量（只由 [LiquidGlassFlowDriver] 一处更新，绘制阶段读取）。 */
@@ -74,7 +85,7 @@ object LiquidGlassFlow {
  * 播放时驱动律动的能量：在 CloudyApp 根部调用一次即可。
  *  - 播放中：按播放位置生成 116BPM 的节拍包络 + 慢呼吸波作为能量（波形振幅），帧时间推进流动相位；
  *  - 暂停 / 切歌空档：能量平滑衰减到 0 后停止循环，波形回到平直并淡出；
- *  - 动效关闭或高级液态玻璃被关：立即归零。
+ *  - 动效关闭、律动档位为「关闭」或高级液态玻璃被关：立即归零。
  */
 @Composable
 fun LiquidGlassFlowDriver() {
@@ -82,8 +93,9 @@ fun LiquidGlassFlowDriver() {
     val enabled = LiquidGlass.enabled
     val playing = Player.playing
     val motion = UI.motion
-    LaunchedEffect(enabled, playing, motion) {
-        if (!enabled || motion == MotionLevel.OFF) {
+    val level = UI.rhythmLevel
+    LaunchedEffect(enabled, playing, motion, level) {
+        if (!enabled || motion == MotionLevel.OFF || level <= 0) {
             LiquidGlassFlow.energy = 0f
             return@LaunchedEffect
         }
@@ -108,17 +120,15 @@ fun LiquidGlassFlowDriver() {
     }
 }
 
-/** 波形带占据上边缘的宽度（居中，约占 44%、最宽 360dp）；liquidGlass 的让位缺口与波形用同一公式。 */
+/** 迷你播放器波形带占据上边缘的宽度（居中，约占 44%、最宽 360dp）；liquidGlass 的让位缺口与波形用同一公式。 */
 private fun waveSpanPx(width: Float, density: Float): Float = minOf(width * 0.44f, 360f * density)
 
 /**
- * 上边缘中间一小段的水波波形（随音律流动）：
- * 参考 GitHub 音频波形可视化（Andbal23/dynamic-music-pill 的波形可视化、evan-moon/simple-waveform-visualizer
- * 的 Canvas 波形渲染）的通用做法：居中一条波形带，两端用 sin³ 包络收束到 0，能量驱动振幅。
- *  - 只有一层波形：基线就落在玻璃顶边的发丝高光上（y≈0.75dp），只向下起伏；
- *    包络在两端为 0 → 波形两端与 static 顶边无缝相接；不再画倒影/第二层线。
- *  - 两组沿水平方向行进的正弦波 + 一组小谐波叠加，波峰随时间横向流动。
- *  - 暂停 / 动效关时能量归零，不绘制任何东西，静态顶边恢复原样。
+ * 迷你播放器的上边缘中间一小段水波波形（随音律流动）：
+ * 参考 GitHub 音频波形可视化（Andbal23/dynamic-music-pill、evan-moon/simple-waveform-visualizer）的通用做法：
+ * 居中一条波形带，两端用 sin³ 包络收束到 0，能量驱动振幅。
+ *  - 只有一层波形：基线落在玻璃顶边发丝高光高度（0.75dp），只向下起伏；两端与静态顶边无缝相接。
+ *  - 两组水平行进的波 + 一组小谐波；振幅 = 5.2dp × 档位倍率 × 节拍能量。
  */
 @Composable
 fun MusicWaveEdge(modifier: Modifier = Modifier) {
@@ -126,8 +136,9 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
     val line = if (dark) Color(0xFFF2FAFF) else Color(0xFF2F7BF6)
     val glowCol = if (dark) Color(0xFF9FE0FF) else Color(0xFF5CA8FF)
     Canvas(modifier) {
+        val scale = rhythmScale(UI.rhythmLevel)
         val e = LiquidGlassFlow.energy
-        if (e <= 0.012f) return@Canvas
+        if (e <= 0.012f || scale <= 0f) return@Canvas
         val t = LiquidGlassFlow.timeSec
         val w = size.width
         val h = size.height
@@ -135,7 +146,7 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
         if (span <= 4f) return@Canvas
         val x0 = (w - span) / 2f
         val baseY = 0.75.dp.toPx() // 与玻璃顶边发丝高光同高
-        val maxAmp = minOf(4.8.dp.toPx() * e, h * 0.35f)
+        val maxAmp = minOf(5.2.dp.toPx() * scale * e, h * 0.5f)
         val steps = 64
         val main = Path()
         for (i in 0..steps) {
@@ -155,14 +166,131 @@ fun MusicWaveEdge(modifier: Modifier = Modifier) {
             colors = listOf(line.copy(alpha = 0.86f), line, line.copy(alpha = 0.74f)),
             startX = x0, endX = x0 + span,
         )
-        // 一层淡淡的水光（贴着波形，不是第二条线）
         drawPath(
             main, color = glowCol.copy(alpha = 0.20f * e),
             style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-        // 唯一的主波形线
         drawPath(
             main, brush = grad, alpha = (0.72f + 0.28f * e).coerceAtMost(1f),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+/**
+ * 竖屏详情页封面液态玻璃边框的「四周整圈」水波波形：
+ * 沿圆角矩形外缘（顶边发丝线位置）按 2.5dp 步长采样，每一点沿法线向玻璃内侧位移，
+ * 位移 = 振幅 × (0.55 + 0.45 × 三组行进波叠加)，所以四周都有起伏、波峰沿整圈流动；
+ * 位移只向内（最多 8dp，小于封面边框 9dp 的内边距），不会画到封面上。玻璃体本身不动。
+ */
+@Composable
+fun PerimeterWaveEdge(
+    modifier: Modifier = Modifier,
+    corner: Dp,
+    rim: Dp = 1.6.dp,
+    maxInset: Dp = 8.dp,
+) {
+    val dark = LocalCloudyPalette.current.dark
+    val line = if (dark) Color(0xFFF2FAFF) else Color(0xFF2F7BF6)
+    val glowCol = if (dark) Color(0xFF9FE0FF) else Color(0xFF5CA8FF)
+    Canvas(modifier) {
+        val scale = rhythmScale(UI.rhythmLevel)
+        val e = LiquidGlassFlow.energy
+        if (e <= 0.012f || scale <= 0f) return@Canvas
+        val t = LiquidGlassFlow.timeSec
+        val w = size.width
+        val h = size.height
+        val baseInset = rim.toPx() / 2f
+        val radius = (corner.toPx() - baseInset).coerceAtLeast(0f)
+        val left = baseInset
+        val top = baseInset
+        val right = w - baseInset
+        val bottom = h - baseInset
+        if (right - left < 8f || bottom - top < 8f) return@Canvas
+        val x0 = left + radius
+        val x1 = right - radius
+        val y0 = top + radius
+        val y1 = bottom - radius
+        val straightH = (x1 - x0).coerceAtLeast(0f)
+        val straightV = (y1 - y0).coerceAtLeast(0f)
+        val halfPi = PI.toFloat() / 2f
+        val arc = radius * halfPi
+        val perimeter = 2f * straightH + 2f * straightV + 4f * arc
+        if (perimeter <= 1f) return@Canvas
+        // 振幅随档位倍率放大，但不超过玻璃边框内边距（不会盖到封面）
+        val amp = minOf(maxInset.toPx(), 4.6.dp.toPx() * scale * e)
+        val k1 = 2f * PI.toFloat() / 46.dp.toPx()
+        val k2 = 2f * PI.toFloat() / 27.dp.toPx()
+        val k3 = 2f * PI.toFloat() / 17.dp.toPx()
+        val samples = (perimeter / 2.5.dp.toPx()).toInt().coerceIn(96, 420)
+        val path = Path()
+        for (i in 0 until samples) {
+            val s = i.toFloat() / samples * perimeter
+            var rem = s
+            var px: Float
+            var py: Float
+            var nx: Float
+            var ny: Float
+            // 顺时针：上直边 → 右上圆角 → 右直边 → 右下圆角 → 下直边 → 左下圆角 → 左直边 → 左上圆角
+            if (rem < straightH) {
+                px = x0 + rem; py = top; nx = 0f; ny = -1f
+            } else {
+                rem -= straightH
+                if (rem < arc) {
+                    val a = -halfPi + rem / radius
+                    px = x1 + cos(a) * radius; py = y0 + sin(a) * radius; nx = cos(a); ny = sin(a)
+                } else {
+                    rem -= arc
+                    if (rem < straightV) {
+                        px = right; py = y0 + rem; nx = 1f; ny = 0f
+                    } else {
+                        rem -= straightV
+                        if (rem < arc) {
+                            val a = rem / radius
+                            px = x1 + cos(a) * radius; py = y1 + sin(a) * radius; nx = cos(a); ny = sin(a)
+                        } else {
+                            rem -= arc
+                            if (rem < straightH) {
+                                px = x1 - rem; py = bottom; nx = 0f; ny = 1f
+                            } else {
+                                rem -= straightH
+                                if (rem < arc) {
+                                    val a = halfPi + rem / radius
+                                    px = x0 + cos(a) * radius; py = y1 + sin(a) * radius; nx = cos(a); ny = sin(a)
+                                } else {
+                                    rem -= arc
+                                    if (rem < straightV) {
+                                        px = left; py = y1 - rem; nx = -1f; ny = 0f
+                                    } else {
+                                        rem -= straightV
+                                        val a = PI.toFloat() + (rem / radius).coerceAtMost(halfPi)
+                                        px = x0 + cos(a) * radius; py = y0 + sin(a) * radius; nx = cos(a); ny = sin(a)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 四周都有波形：三组行进波叠加（一正一反，波长不同）
+            val wave = 0.52f * sin(k1 * s - 2.6f * t) +
+                0.30f * sin(k2 * s + 3.4f * t + 1.1f) +
+                0.18f * sin(k3 * s - 4.6f * t + 2.3f)
+            val disp = amp * (0.55f + 0.45f * wave) // 只向玻璃内侧起伏
+            val fx = px - nx * disp
+            val fy = py - ny * disp
+            if (i == 0) path.moveTo(fx, fy) else path.lineTo(fx, fy)
+        }
+        path.close()
+        val sweep = Brush.sweepGradient(
+            listOf(line.copy(alpha = 0.92f), line.copy(alpha = 0.60f), line.copy(alpha = 0.92f), line.copy(alpha = 0.60f), line.copy(alpha = 0.92f)),
+        )
+        drawPath(
+            path, color = glowCol.copy(alpha = 0.20f * e),
+            style = Stroke(width = 4.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            path, brush = sweep, alpha = (0.72f + 0.28f * e).coerceAtMost(1f),
             style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
@@ -231,8 +359,9 @@ half4 main(float2 fragCoord) {
  * @param corner 圆角
  * @param intensity 高光强度
  * @param rim 边缘光宽度
- * @param topWaveGap 播放时把上边缘中间一小段（与 [MusicWaveEdge] 相同的宽度）的静态边缘光让给水波波形，
- *                  波形不可见（暂停 / 动效关 / 非播放）时自动恢复静态顶边，不会出现「一层波动一层静止」
+ * @param topWaveGap 播放时把上边缘中间一小段（与 [MusicWaveEdge] 相同宽度）的静态边缘光让给水波波形
+ * @param fullWaveGap 播放时整圈静态边缘光都让给四周水波波形（[PerimeterWaveEdge]）
+ * 波形不可见（暂停 / 动效关 / 律动档位关闭）时自动恢复静态边缘光。
  */
 @SuppressLint("NewApi")
 @Composable
@@ -241,6 +370,7 @@ fun Modifier.liquidGlass(
     intensity: Float = 1f,
     rim: Dp = 1.4.dp,
     topWaveGap: Boolean = false,
+    fullWaveGap: Boolean = false,
 ): Modifier {
     if (!LiquidGlass.enabled) return this
     val p = LocalCloudyPalette.current
@@ -339,20 +469,25 @@ fun Modifier.liquidGlass(
                     style = Stroke(rw),
                 )
             }
-            // 波形可见时：上边缘中间一段不做静态边缘光（让给水波波形）；否则画完整静态边缘光
-            if (topWaveGap && LiquidGlassFlow.energy > 0.012f) {
-                val span = waveSpanPx(w, density)
-                val gap = Path().apply {
-                    addRect(
-                        Rect(
-                            Offset((w - span) / 2f, -24.dp.toPx()),
-                            Size(span, 24.dp.toPx() + 12.dp.toPx()),
-                        )
-                    )
+            val waveVisible = UI.rhythmLevel > 0 && LiquidGlassFlow.energy > 0.012f
+            when {
+                fullWaveGap && waveVisible -> {
+                    // 整圈静态边缘光全部让位给四周的水波波形
                 }
-                clipPath(gap, ClipOp.Difference) { drawRim() }
-            } else {
-                drawRim()
+                topWaveGap && waveVisible -> {
+                    // 上边缘中间一段不做静态边缘光（让给水波波形）
+                    val span = waveSpanPx(w, density)
+                    val gap = Path().apply {
+                        addRect(
+                            Rect(
+                                Offset((w - span) / 2f, -24.dp.toPx()),
+                                Size(span, 24.dp.toPx() + 12.dp.toPx()),
+                            )
+                        )
+                    }
+                    clipPath(gap, ClipOp.Difference) { drawRim() }
+                }
+                else -> drawRim()
             }
         }
 }

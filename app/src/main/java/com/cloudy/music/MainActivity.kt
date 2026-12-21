@@ -9,12 +9,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
@@ -66,6 +72,7 @@ class MainActivity : ComponentActivity() {
         UI.immersive = Prefs.getBool("immersive", true)
         UI.landscapeAutoCar = Prefs.getBool("landscape_auto_car", false)
         UI.liquidGlass = Prefs.getBool("liquid_glass_advanced", true)
+        UI.rhythmLevel = Prefs.getInt("rhythm_level", 3).coerceIn(0, 4)
         enableEdgeToEdge()
         setContent { Root() }
         HighRefresh.apply(this, UI.highRefresh)
@@ -146,7 +153,7 @@ private fun Root() {
             // 横竖屏切换：短暂停掉动态背景刷新，把 GPU 留给过渡
             LaunchedEffect(landscape) {
                 UI.orientationAnimating = true
-                delay(340)
+                delay(480)
                 UI.orientationAnimating = false
             }
 
@@ -171,8 +178,34 @@ private fun Root() {
                     UI.tab != RootTab.HOME -> UI.tab = RootTab.HOME
                 }
             }
+            // 横竖屏切换过渡：新方向的布局以轻微缩放 + 从方向倾斜回正 + 淡入出现（动效关时直接切换）
+            val orientAnim = remember { Animatable(1f) }
+            var prevLandscape by remember { mutableStateOf(landscape) }
+            LaunchedEffect(landscape) {
+                if (prevLandscape != landscape) {
+                    prevLandscape = landscape
+                    if (UI.motion == MotionLevel.OFF) {
+                        orientAnim.snapTo(1f)
+                    } else {
+                        orientAnim.snapTo(0f)
+                        orientAnim.animateTo(1f, tween(460, easing = MotionTokens.ease))
+                    }
+                }
+            }
             CompositionLocalProvider(
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
+            ) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    val f = orientAnim.value
+                    val e = 1f - f
+                    val rot = if (landscape) 4.5f else -4.5f
+                    val sc = 0.90f + 0.10f * f
+                    scaleX = sc
+                    scaleY = sc
+                    rotationZ = rot * e
+                    alpha = 0.25f + 0.75f * f
+                }
             ) {
             CloudyApp()
 
@@ -181,7 +214,18 @@ private fun Root() {
             // 歌单 / 我喜欢的音乐 曲目页：放在正在播放页之下，这样在歌单页点底部迷你播放器
             // 可以直接在其上方展开正在播放页；关闭播放页后仍回到歌单页。
             val pref = UI.playlistOpen
-            if (pref != null && overlay) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
+            // 歌单详情页的进入 / 退出动画（从右滑入 + 淡入；退出反向滑出）
+            val lastPlaylistRef = remember { mutableStateOf<PlaylistRef?>(null) }
+            if (pref != null) lastPlaylistRef.value = pref
+            AnimatedVisibility(
+                visible = pref != null && overlay,
+                enter = if (UI.motion == MotionLevel.OFF) EnterTransition.None
+                else slideInHorizontally(tween(380, easing = MotionTokens.ease)) { it } + fadeIn(tween(260, easing = MotionTokens.ease)),
+                exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
+                else slideOutHorizontally(tween(MotionTokens.LEAVE, easing = MotionTokens.ease)) { it } + fadeOut(tween(MotionTokens.LEAVE)),
+            ) {
+                lastPlaylistRef.value?.let { pRef -> PlaylistScreen(pRef, onClose = { UI.playlistOpen = null }) }
+            }
 
             // 正在播放页：横竖屏都在页面内部做「从迷你条位置展开」的揭示动画，
             // 外层 AnimatedVisibility 不再叠淡入/缩放（避免动画被盖掉或叠加）。
@@ -240,8 +284,9 @@ private fun Root() {
             // 登录对话框（扫码 / Cookie）：横屏同样可用（登录入口 我的 / 设置 / 私人FM）
             if (UI.loginDialogOpen && overlay) LoginDialog(onClose = { UI.loginDialogOpen = false })
 
-            // 主力版专属：点新歌时液态玻璃小方块以果冻质感弹出、飞入迷你播放器后再切歌
+            // 主力版专属：点新歌时液态玻璃小方块以果冻质感弹出、飞入迷你播放器后再切歌（车载模式不播）
             JellyHost()
+            }
             }
         }
     }

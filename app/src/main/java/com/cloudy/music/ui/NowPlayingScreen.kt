@@ -324,7 +324,7 @@ private fun NowPlayingPortrait(
                         Modifier
                             .then(
                                 if (LiquidGlass.enabled) Modifier
-                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, topWaveGap = true)
+                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, fullWaveGap = true)
                                 else Modifier
                             )
                             .graphicsLayer { alpha = staticWeight() }
@@ -347,8 +347,13 @@ private fun NowPlayingPortrait(
                             }
                         }
                         if (LiquidGlass.enabled) {
-                            // 与迷你播放器同款：只有上边缘中间一小段的水波波形（让出静态顶边，单层波形）
-                            MusicWaveEdge(Modifier.matchParentSize().clip(RoundedCornerShape((Corners.pane + 9).dp)))
+                            // 竖屏封面液态玻璃边框：四周整圈都是随音律流动的水波波形（让出静态边缘光）
+                            PerimeterWaveEdge(
+                                modifier = Modifier.matchParentSize().clip(RoundedCornerShape((Corners.pane + 9).dp)),
+                                corner = (Corners.pane + 9).dp,
+                                rim = 1.6.dp,
+                                maxInset = 8.dp,
+                            )
                         }
                     }
                 }
