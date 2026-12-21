@@ -3,10 +3,14 @@ package com.cloudy.music.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
@@ -317,9 +321,29 @@ private fun CarStage(
                 val coverModifier = remember { Modifier.weight(0.45f).fillMaxHeight() }
                 val lyricsBoxModifier = remember { Modifier.weight(0.55f).fillMaxHeight() }
                 val lyricsModifier = remember { Modifier.fillMaxSize().padding(horizontal = 10.dp) }
-                CarCenterBlock(track, coverSize, coverModifier)
+                // 切歌动画：封面 / 歌名 / 控制区 交叉淡入淡出 + 横向滑入 + 轻微缩放（旧封面向左滑出、新封面从右滑入）
+                AnimatedContent(
+                    targetState = track,
+                    modifier = coverModifier,
+                    contentKey = { it?.id ?: -1L },
+                    transitionSpec = {
+                        if (UI.motion == com.cloudy.music.MotionLevel.OFF) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            (fadeIn(tween(360, easing = MotionTokens.ease)) +
+                                slideInHorizontally(tween(420, easing = MotionTokens.ease)) { it / 10 } +
+                                scaleIn(tween(420, easing = MotionTokens.ease), initialScale = 0.90f)) togetherWith
+                                (fadeOut(tween(200, easing = MotionTokens.ease)) +
+                                    slideOutHorizontally(tween(280, easing = MotionTokens.ease)) { -it / 14 } +
+                                    scaleOut(tween(280, easing = MotionTokens.ease), targetScale = 1.04f))
+                        }
+                    },
+                    label = "carTrackChange",
+                ) { tr ->
+                    CarCenterBlock(tr, coverSize, Modifier.fillMaxSize())
+                }
                 Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
-                    CenteredLyrics(
+                    AnimatedCenteredLyrics(
                         lyricsModifier,
                         // 车载 / 横屏完整播放页：歌词整体放大（车机观看距离远）
                         activeSize = 34, nearSize = 21, farSize = 15,

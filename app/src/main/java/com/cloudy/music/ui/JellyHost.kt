@@ -117,24 +117,6 @@ private fun JellyTile(cue: JellyCue) {
         }
 
         val shape = RoundedCornerShape(26.dp)
-        val glassFill = Brush.linearGradient(
-            colors = if (p.dark) listOf(
-                Color(0xF22B2D38), Color(0xD91B1D25), Color(0xF22D2F3A), Color(0xE621232C),
-            ) else listOf(
-                Color(0xF7FFFFFF), Color(0xE6EDEFF5), Color(0xF7FFFFFF), Color(0xEDF6F7FA),
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(420f, 420f),
-        )
-        val glassEdge = Brush.linearGradient(
-            colors = if (p.dark) listOf(
-                Color(0xB3FFFFFF), Color(0x2EFFFFFF), Color(0x4DFFFFFF), Color(0x80FFFFFF),
-            ) else listOf(
-                Color(0xFFFFFFFF), Color(0x99FFFFFF), Color(0xCCFFFFFF), Color(0xE6FFFFFF),
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(420f, 420f),
-        )
 
         Box(
             Modifier
@@ -158,9 +140,8 @@ private fun JellyTile(cue: JellyCue) {
                     ambientColor = Color.Black.copy(alpha = 0.35f),
                     spotColor = Color.Black.copy(alpha = 0.45f),
                 )
-                .clip(shape)
-                .background(glassFill)
-                .border(1.5.dp, glassEdge, shape)
+                // 主力版专属 JellyHost：使用 Liquid Glass 表面（果冻方块也是液态玻璃材质）
+                .liquidGlass(corner = 26.dp, intensity = 1.3f, rim = 1.6.dp)
                 .padding(8.dp),
         ) {
             CoverImage(cue.track.cover, 80.dp, 18)

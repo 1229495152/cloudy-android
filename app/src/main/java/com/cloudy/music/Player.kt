@@ -343,6 +343,11 @@ object Player {
         try { exo?.release() } catch (_: Exception) {}
         exo = null
         startTick()
+        // 封面预取：当前歌 + 下一首的封面提前读进内存/磁盘缓存，切歌时详情页封面直接命中、不再等网络
+        scope.launch {
+            runCatching { com.cloudy.music.ui.CoverCache.preload(t.cover) }
+            runCatching { queue.getOrNull(i + 1)?.cover?.let { com.cloudy.music.ui.CoverCache.preload(it) } }
+        }
         // 私人FM / 心动模式：快播到队尾时提前补货，保证一直能播下去
         if (fmApi != null) maybePrefetchFm()
         scope.launch {

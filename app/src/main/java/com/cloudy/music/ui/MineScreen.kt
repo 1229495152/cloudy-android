@@ -110,9 +110,11 @@ fun MineScreen() {
             start = Offset(0f, 0f),
             end = Offset(900f, 300f),
         )
+        // 主力版：液态玻璃表面（Apple Liquid Glass 风格）；兼容版：原来的渐变玻璃
+        val surface = if (LiquidGlass.enabled) Modifier.liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
+        else Modifier.clip(cardShape).background(cardFill).border(1.dp, cardEdge, cardShape)
         Column(
-            modifier.fillMaxWidth().clip(cardShape).background(cardFill)
-                .border(1.dp, cardEdge, cardShape).padding(16.dp),
+            modifier.fillMaxWidth().then(surface).padding(16.dp),
             verticalArrangement = if (fill) Arrangement.SpaceEvenly else Arrangement.Top,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

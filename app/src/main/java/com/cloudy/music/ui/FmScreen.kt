@@ -158,14 +158,17 @@ fun FmScreen() {
     @Composable fun HeroCard(modifier: Modifier = Modifier, compact: Boolean = false) {
         val glassFill = glassFill()
         val glassEdge = glassEdge()
+        // 主力版：Apple Liquid Glass 风格的液态玻璃表面；兼容版保留原来的渐变玻璃
+        val surface = if (LiquidGlass.enabled) Modifier.liquidGlass(corner = Corners.pane.dp, intensity = 1.05f)
+        else Modifier.clip(shape).background(glassFill).border(1.dp, glassEdge, shape)
         if (compact) {
-            BoxWithConstraints(modifier.clip(shape).background(glassFill).border(1.dp, glassEdge, shape)) {
+            BoxWithConstraints(modifier.then(surface)) {
                 val coverSize = minOf(maxWidth * 0.5f, maxHeight - 124.dp).coerceIn(72.dp, 260.dp)
                 HeroBody(coverSize, Modifier.fillMaxSize().padding(14.dp), compact = true)
             }
         } else {
             Column(
-                modifier.fillMaxWidth().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
+                modifier.fillMaxWidth().then(surface),
             ) {
                 HeroBody(210.dp, Modifier.fillMaxWidth().padding(16.dp), compact = false)
             }
@@ -181,9 +184,11 @@ fun FmScreen() {
     }
 
     @Composable fun SongRow(tr: Track, idx: Int, modifier: Modifier = Modifier) {
+        val surface = if (LiquidGlass.enabled) Modifier.liquidGlass(corner = Corners.pane.dp, intensity = 0.9f)
+        else Modifier.clip(shape).background(glassFill()).border(1.dp, glassEdge(), shape)
         Row(
             modifier.fillMaxWidth().heightIn(min = 64.dp)
-                .clip(shape).background(glassFill()).border(1.dp, glassEdge(), shape)
+                .then(surface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     Player.setQueue(listed, idx, mode.api)
                 }.padding(horizontal = 14.dp, vertical = 8.dp),

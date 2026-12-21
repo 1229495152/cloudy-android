@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.cloudy.music.CloudySans
+import com.cloudy.music.LyricDoc
 import com.cloudy.music.LyricWord
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.Player
@@ -93,8 +95,10 @@ fun CenteredLyrics(
     farSize: Int = 13,
     showFar: Boolean = true,
     activeAlpha: Float = 1f,
+    lyricOverride: LyricDoc? = null,
+    useOverride: Boolean = false,
 ) {
-    val lyric = Player.lyric
+    val lyric = if (useOverride) lyricOverride else Player.lyric
     if (lyric == null || lyric.lines.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Text(
@@ -157,6 +161,45 @@ fun CenteredLyrics(
                 }
             }
         }
+    }
+}
+
+/**
+ * 歌词切换过渡：新歌词到达（切歌 / 首次加载）时淡入上滑，旧歌词淡出，
+ * 让详情页切歌不再“瞬间换字”。内容按 targetState 传入的 LyricDoc 快照渲染，
+ * 退出中的旧歌词不会去读已经被清空的全局歌词。
+ */
+@Composable
+fun AnimatedCenteredLyrics(
+    modifier: Modifier = Modifier,
+    activeSize: Int = 26,
+    nearSize: Int = 17,
+    farSize: Int = 13,
+    showFar: Boolean = true,
+) {
+    val lyric = Player.lyric
+    AnimatedContent(
+        targetState = lyric,
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            if (UI.motion == com.cloudy.music.MotionLevel.OFF) {
+                androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            } else {
+                (fadeIn(tween(380, easing = MotionTokens.ease)) +
+                    slideInVertically(tween(380, easing = MotionTokens.ease)) { it / 18 }) togetherWith
+                    (fadeOut(tween(220, easing = MotionTokens.ease)) +
+                        slideOutVertically(tween(220, easing = MotionTokens.ease)) { -it / 16 })
+            }
+        },
+        contentKey = { it?.hashCode() ?: 0 },
+        label = "lyricsCrossfade",
+    ) { ly ->
+        CenteredLyrics(
+            modifier = Modifier.fillMaxSize(),
+            activeSize = activeSize, nearSize = nearSize, farSize = farSize, showFar = showFar,
+            lyricOverride = ly, useOverride = true,
+        )
     }
 }
 

@@ -10,15 +10,20 @@
 
 ---
 
-## 最新更新：v2.1.16
+## 最新更新：v2.1.18
 
-> **特别致谢：B站用户 亚星纤维** —— 打赏支持本项目的付费用户。本版本的私人 FM / 心动模式连续播放、歌词放大、1920×720 车机屏专项优化均来自他的反馈与建议。
+> **特别鸣谢：B站用户 亚星纤维**
 
-- **私人FM / 心动模式改为连续电台**：队列快播完时自动续拉下一批追加到队尾，列表随之增长，不再只播 3 首；遇到拿不到播放地址的歌自动跳过（连续失败 3 次才停）；普通歌单的循环 / 单曲 / 随机逻辑不变。
+- **主力版液态玻璃卡片升级（Apple Liquid Glass 风格）**：参考 Apple iOS 26 Liquid Glass 思路与 GitHub 开源复刻（Kyant0/AndroidLiquidGlass、skydoves/Cloudy、rdev/liquid-glass-react）重做 —— 半透明白霜玻璃体 + 左上柔光；AGSL RuntimeShader 按圆角矩形 SDF 法线计算镜面边缘光（左上最亮、右下弱反射、指数衰减的折射内晕）；R/G/B 三通道折射带宽不同的轻微色散；API 31/32 用渐变描边近似。已应用到私人 FM 主卡片/歌曲卡片、「我的」账号卡片、迷你播放器、点歌果冻方块；兼容版保持原渐变玻璃。
+- **设置 → 关于** 新增「特别鸣谢：B站用户 亚星纤维」。
+- **封面缓存（内存 + 磁盘）**：`CoverCache` 内存 LRU（约 48MB）+ 磁盘 LRU（`cacheDir/covers`，上限 160MB / 1200 张，降采样到 ≤512px 的 JPEG）。列表、迷你播放器、播放页、车载页共用同一份缓存；播放时自动预取当前歌与下一首的封面；同一封面并发请求合并为一次下载；取色也复用封面缓存，不再单独下载。
+- **详情页切歌动画**：竖屏播放页与车载 / 横屏完整播放页切换歌曲时，封面做交叉淡入淡出 + 缩放/横向滑入，歌名歌手淡入上滑，歌词区域淡入上滑切换（旧歌词淡出、新歌词淡入），不再瞬间硬切。
+- **缓存清理**：设置 →「存储与缓存」→「封面缓存」显示内存张数与磁盘占用，点「清理缓存」清空内存 + 磁盘封面缓存与取色缓存（按钮变为「已清理 ✓」）。
+- v2.1.16：**私人FM / 心动模式改为连续电台**：队列快播完时自动续拉下一批追加到队尾，列表随之增长，不再只播 3 首；遇到拿不到播放地址的歌自动跳过（连续失败 3 次才停）；普通歌单的循环 / 单曲 / 随机逻辑不变。
 - **歌词放大**：车载 / 横屏完整播放页当前行 26→34sp（邻近 17→21、远端 13→15）；竖屏播放页 22→26sp（邻近 14→16、远端 11→12）。
 - **匿名取流兜底**：web 匿名接口被风控（-462）时退回 EAPI 协议取流，未登录也能播放非 VIP 歌曲。
 - v2.1.15：横屏 / 车载布局重做、媒体键 / MediaSession、超宽车机屏幕（1920×720）缩放、车载「我喜欢的音乐」排序修复、**主力版专属**点歌「果冻入仓」动画。
-- 完整说明：[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)（上一版：[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
+- 完整说明：[`docs/UPDATE-2.1.18.md`](docs/UPDATE-2.1.18.md)（历史：[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
 
 ---
 
@@ -97,13 +102,13 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.16.apk`](dist/cloudy-android12-v2.1.16.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.16.apk`](dist/cloudy-compat-android6-11-v2.1.16.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.18.apk`](dist/cloudy-android12-v2.1.18.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.18.apk`](dist/cloudy-compat-android6-11-v2.1.18.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.16.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.18.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）

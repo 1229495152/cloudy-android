@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import com.cloudy.music.ui.CarPlaylistPickerScreen
 import com.cloudy.music.ui.CloudyApp
+import com.cloudy.music.ui.CoverCache
 import com.cloudy.music.ui.CommentsScreen
 import com.cloudy.music.ui.DonateScreen
 import com.cloudy.music.ui.HighRefresh
@@ -48,6 +49,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        // 封面缓存（内存 + 磁盘 cacheDir/covers）需要应用 Context 定位磁盘目录
+        CoverCache.init(applicationContext)
         Player.init(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=

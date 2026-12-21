@@ -1,7 +1,17 @@
 package com.cloudy.music.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -310,7 +320,19 @@ private fun NowPlayingPortrait(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
                         Box(Modifier.graphicsLayer { alpha = staticWeight() }) {
-                            CoverImageFade(t.cover, coverSize, Corners.pane)
+                            // 切歌：旧封面向外淡出缩小、新封面带轻微放大淡入
+                            AnimatedContent(
+                                targetState = t,
+                                contentKey = { it.id },
+                                transitionSpec = {
+                                    if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
+                                    else (fadeIn(tween(360, easing = MotionTokens.ease)) +
+                                        scaleIn(tween(420, easing = MotionTokens.ease), initialScale = 0.88f)) togetherWith
+                                        (fadeOut(tween(200, easing = MotionTokens.ease)) +
+                                            scaleOut(tween(260, easing = MotionTokens.ease), targetScale = 1.06f))
+                                },
+                                label = "npCoverChange",
+                            ) { tr -> CoverImageFade(tr.cover, coverSize, Corners.pane) }
                         }
                     }
                 }
@@ -327,9 +349,24 @@ private fun NowPlayingPortrait(
                             Modifier.graphicsLayer { alpha = staticWeight() },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Label(t.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
-                            Spacer(Modifier.height(2.dp))
-                            Label(t.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                            AnimatedContent(
+                                targetState = t,
+                                contentKey = { it.id },
+                                transitionSpec = {
+                                    if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
+                                    else (fadeIn(tween(340, easing = MotionTokens.ease)) +
+                                        slideInVertically(tween(380, easing = MotionTokens.ease)) { it / 3 }) togetherWith
+                                        (fadeOut(tween(180, easing = MotionTokens.ease)) +
+                                            slideOutVertically(tween(240, easing = MotionTokens.ease)) { -it / 4 })
+                                },
+                                label = "npTitleChange",
+                            ) { tr ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Label(tr.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
+                                    Spacer(Modifier.height(2.dp))
+                                    Label(tr.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -343,7 +380,7 @@ private fun NowPlayingPortrait(
                     Box(
                         Modifier.graphicsLayer { alpha = staticWeight() },
                     ) {
-                        CenteredLyrics(
+                        AnimatedCenteredLyrics(
                             Modifier.fillMaxSize().padding(vertical = 6.dp),
                             // 竖屏播放页歌词也放大一档
                             activeSize = 26, nearSize = 16, farSize = 12, showFar = false,

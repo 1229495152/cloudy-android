@@ -366,9 +366,9 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
                 .graphicsLayer { scaleX = press; scaleY = press },
         ) {
             Box(
-                Modifier.matchParentSize().clip(shape)
-                    .background(glassFill)
-                    .border(1.dp, glassEdge, shape),
+                // 主力版：Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
+                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
+                else Modifier.matchParentSize().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
             )
             Row(
                 Modifier.fillMaxWidth().clip(shape)

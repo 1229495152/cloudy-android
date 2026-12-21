@@ -1,31 +1,30 @@
 package com.cloudy.music.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 从封面取色（Cloudy cover_palette.go / silkColors 的简化版）：
  * 取封面平均色的色相，按亮度档位派生 深底 / 主色1 / 主色2 / 亮丝 四个颜色。
+ * 封面图直接复用 [CoverCache]（内存 + 磁盘），不再为取色单独下一次网络。
  */
 object CoverColors {
     private val cache = ConcurrentHashMap<String, List<Color>>()
 
     fun cached(url: String): List<Color>? = cache[url]
 
+    /** 清理取色缓存（配合「清理缓存」使用）。 */
+    fun clear() { cache.clear() }
+
     suspend fun palette(url: String): List<Color> = withContext(Dispatchers.IO) {
         cached(url)?.let { return@withContext it }
         try {
-            val c = URL(url.replace("http://", "https://")).openConnection() as HttpURLConnection
-            c.connectTimeout = 8000; c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "Mozilla/5.0")
-            val bytes = c.inputStream.use { it.readBytes() }
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext emptyList()
-            // 取 32x32 采样求平均色
+            val ib = CoverCache.load(url.replace("http://", "https://")) ?: return@withContext emptyList()
+            val bmp = ib.asAndroidBitmap()
+            // 取 24x24 采样求平均色
             val small = android.graphics.Bitmap.createScaledBitmap(bmp, 24, 24, true)
             var r = 0.0; var g = 0.0; var b = 0.0; var n = 0
             for (y in 0 until 24) for (x in 0 until 24) {

@@ -30,6 +30,9 @@ import com.cloudy.music.LocalCloudyPalette
 import com.cloudy.music.MotionLevel
 import com.cloudy.music.MotionTokens
 import com.cloudy.music.UI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(onBack: (() -> Unit)? = null) {
@@ -208,6 +211,35 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         }
     }
 
+    @Composable fun CacheSection() {
+        var cacheSize by remember { mutableStateOf(CoverCache.diskSizeBytes()) }
+        var memCount by remember { mutableStateOf(CoverCache.memoryCount()) }
+        var busy by remember { mutableStateOf(false) }
+        var cleared by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        section("存储与缓存")
+        card {
+            SettingsRow(
+                "封面缓存",
+                "内存 $memCount 张 · 磁盘 ${formatCacheSize(cacheSize)}。已缓存的封面切歌 / 冷启动后直接读缓存，不再每次重新下载",
+            ) {
+                PressableCapsule(onClick = {
+                    if (!busy) scope.launch {
+                        busy = true
+                        withContext(Dispatchers.IO) {
+                            CoverCache.clearAll()
+                            CoverColors.clear()
+                        }
+                        cacheSize = CoverCache.diskSizeBytes()
+                        memCount = CoverCache.memoryCount()
+                        busy = false
+                        cleared = true
+                    }
+                }) { Label(if (busy) "清理中…" else if (cleared) "已清理 ✓" else "清理缓存", 13, FontWeight.SemiBold, p.accent) }
+            }
+        }
+    }
+
     @Composable fun AboutSection() {
         section("支持与关于")
         card {
@@ -217,7 +249,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("作者", "白菜不是Cabbage") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.16 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
+            DividerLine()
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.18 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 
@@ -239,6 +273,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         CarSection(); Spacer(Modifier.height(8.dp))
                         BackgroundSection(); Spacer(Modifier.height(8.dp))
+                        CacheSection(); Spacer(Modifier.height(8.dp))
                         AboutSection(); Spacer(Modifier.height(8.dp))
                     }
                 }
@@ -257,10 +292,17 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 AppearanceSection(); Spacer(Modifier.height(8.dp))
                 CarSection(); Spacer(Modifier.height(8.dp))
                 BackgroundSection(); Spacer(Modifier.height(8.dp))
+                CacheSection(); Spacer(Modifier.height(8.dp))
                 AboutSection(); Spacer(Modifier.height(8.dp))
             }
         }
     }
+}
+
+private fun formatCacheSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1048576.0)
+    bytes >= 1024L -> "%.0f KB".format(bytes / 1024.0)
+    else -> "$bytes B"
 }
 
 @Composable
