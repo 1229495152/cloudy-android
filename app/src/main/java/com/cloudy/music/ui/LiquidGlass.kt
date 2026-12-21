@@ -3,6 +3,7 @@ package com.cloudy.music.ui
 import android.annotation.SuppressLint
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,22 +36,21 @@ import com.cloudy.music.Player
 import com.cloudy.music.UI
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
  * 主力版专属的「液态玻璃」表面（参考 Apple iOS 26 Liquid Glass 与其开源复刻的思路）：
- *  - 静态玻璃（flowing=false）：半透明白霜玻璃体 + 左上柔光；AGSL RuntimeShader（API 33+）按圆角矩形
- *    SDF 法线计算镜面边缘光（左上最亮、右下弱反射）、指数衰减的折射内晕，以及 R/G/B 三通道带宽略异的轻微色散；
- *    API 31/32 用渐变描边近似。
- *  - 流动玻璃（flowing=true，迷你播放器 / 竖屏封面边框）：玻璃的**边框轮廓本身变成水**——沿圆角矩形
- *    外围采样并叠加多组行波位移，轮廓像水面一样起伏成波形；波幅与波峰包络由播放节拍能量驱动，
- *    相位随帧时间推进。暂停 / 动效关时波幅归零，轮廓回到静态圆角矩形。
- *    AGSL 只用于静态玻璃；流动玻璃用 Compose Path 逐帧重画波形轮廓（任何 API 级别都相同）。
- *  - 可在 设置 → 外观与动效 → 高级液态玻璃 开关；关闭后走经典渐变玻璃。
+ *  - 半透明着色玻璃体：自上而下的白霜渐变 + 左上柔光（sheen）
+ *  - 镜面边缘光：AGSL RuntimeShader（API 33+）按圆角矩形 SDF 法线计算受光，
+ *    左上最亮、右下有一圈较弱的反射光；内壁有一层指数衰减的折射内晕
+ *  - 边缘色散：R/G/B 三通道的折射带宽略有不同，边缘出现很淡的彩色折光
+ *  - API 31/32 用渐变描边近似同一套边缘光
+ *  - 可在 设置 → 外观与动效 → 高级液态玻璃 开关；关闭后走经典渐变玻璃
  * 兼容版（BuildConfig.APPLICATION_ID 不同）完全没有这个效果。
+ *
+ * 「随音律律动」不再扭曲玻璃边框（v2.1.20 的整圈水波边框已废弃）：改为只在迷你播放器上边界的
+ * 中间一小段绘制波形图 [MiniWaveEdge]，玻璃本身保持干净、通透的静态质感。
  */
 object LiquidGlass {
     /** 是否为主力版（拥有高级液态玻璃能力）。 */
@@ -58,16 +59,16 @@ object LiquidGlass {
     val enabled: Boolean get() = supported && UI.liquidGlass
 }
 
-/** 全局的液态流动相位 / 能量（只由 [LiquidGlassFlowDriver] 一处更新，绘制阶段读取）。 */
+/** 全局的律动相位 / 能量（只由 [LiquidGlassFlowDriver] 一处更新，绘制阶段读取）。 */
 object LiquidGlassFlow {
     var timeSec by mutableFloatStateOf(0f)
     var energy by mutableFloatStateOf(0f)
 }
 
 /**
- * 播放时驱动液态玻璃的流动：在 CloudyApp 根部调用一次即可。
- *  - 播放中：按播放位置生成 116BPM 的节拍包络 + 慢呼吸波作为能量（波幅），帧时间推进流动相位；
- *  - 暂停 / 切歌空档：能量平滑衰减到 0 后停止循环，水面回到平静；
+ * 播放时驱动律动的能量：在 CloudyApp 根部调用一次即可。
+ *  - 播放中：按播放位置生成 116BPM 的节拍包络 + 慢呼吸波作为能量（波形振幅），帧时间推进流动相位；
+ *  - 暂停 / 切歌空档：能量平滑衰减到 0 后停止循环，波形回到平直并淡出；
  *  - 动效关闭或高级液态玻璃被关：立即归零。
  */
 @Composable
@@ -99,6 +100,70 @@ fun LiquidGlassFlowDriver() {
             }
         }
         LiquidGlassFlow.energy = 0f
+    }
+}
+
+/**
+ * 迷你播放器上边界中间一小段的水波律动（波形图）。
+ * 参考 GitHub 上音频可视化（Andbal23/dynamic-music-pill 的 Waveform 可视化、evan-moon/simple-waveform-visualizer
+ * 的 Canvas 波形渲染）的通用做法：只取一条居中的波形带，两端用包络收束为 0，能量驱动振幅。
+ *  - 只占顶部约 44% 宽度、居中；上下起伏只发生在顶边附近，不碰玻璃内部与其它边；
+ *  - 两组沿水平方向行进的正弦波 + 一组小谐波叠加，形成像水面一样起伏的波形，波峰随时间横向流动；
+ *  - 下面再画一条更淡的倒影水纹，增强“水”的层次；
+ *  - 宽而淡的冷色水光 + 细亮主线，水平渐变让两端自然淡出；
+ *  - 暂停 / 动效关时能量归零，波形回到平直流线并消失。
+ */
+@Composable
+fun MiniWaveEdge(modifier: Modifier = Modifier) {
+    val dark = LocalCloudyPalette.current.dark
+    val line = if (dark) Color(0xFFEAF7FF) else Color(0xFF2F7BF6)
+    val glowCol = if (dark) Color(0xFF9FE0FF) else Color(0xFF5CA8FF)
+    Canvas(modifier) {
+        val e = LiquidGlassFlow.energy
+        if (e <= 0.012f) return@Canvas
+        val t = LiquidGlassFlow.timeSec
+        val w = size.width
+        val h = size.height
+        val span = minOf(w * 0.44f, 360.dp.toPx())
+        if (span <= 4f) return@Canvas
+        val x0 = (w - span) / 2f
+        val baseY = 1.7.dp.toPx()
+        val maxAmp = minOf(5.2.dp.toPx() * e, h * 0.4f)
+        val steps = 64
+        val main = Path()
+        val echo = Path()
+        for (i in 0..steps) {
+            val u = i / steps.toFloat()
+            val x = x0 + u * span
+            val bell = sin(PI * u).toFloat()
+            val env = bell * bell * bell // 两端平滑收束到 0：只有上边界中间一段有波形
+            val phase = u * 2f * PI.toFloat() * 2.0f
+            val v1 = 0.58f * sin(phase - t * 2.8f) +
+                0.28f * sin(phase * 1.85f + t * 3.6f + 1.3f) +
+                0.14f * sin(phase * 3.0f - t * 5.1f + 0.5f)
+            val y = baseY + env * maxAmp * (0.50f + 0.50f * v1)
+            if (i == 0) main.moveTo(x, y) else main.lineTo(x, y)
+            // 下方更淡的倒影水纹
+            val v2 = 0.60f * sin(phase * 1.3f - t * 2.2f + 1.0f) + 0.40f * sin(phase * 2.3f + t * 2.9f + 0.6f)
+            val y2 = baseY + 2.6.dp.toPx() + env * maxAmp * 0.55f * (0.55f + 0.45f * v2)
+            if (i == 0) echo.moveTo(x, y2) else echo.lineTo(x, y2)
+        }
+        val grad = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, line.copy(alpha = 0.55f), line, line.copy(alpha = 0.55f), Color.Transparent),
+            startX = x0, endX = x0 + span,
+        )
+        drawPath(
+            echo, brush = grad, alpha = 0.35f * e,
+            style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            main, color = glowCol.copy(alpha = 0.20f * e),
+            style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            main, brush = grad, alpha = (0.55f + 0.45f * e).coerceAtMost(1f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
 
@@ -161,172 +226,10 @@ half4 main(float2 fragCoord) {
 """
 
 /**
- * 流动玻璃：边框轮廓像水一样起伏。
- * 沿圆角矩形外围按固定步长采样，每一点沿外法线方向叠加多组行波位移（三组不同波长/速度/方向的正弦波，
- * 再乘一个沿边缘缓慢移动的包络，让波形有“涌起—落下”的水流感）；位移幅度 = 能量 × 振幅，能量来自节拍。
- * 波峰最多向外鼓出约 2.6dp，外围预留 3.2dp 的波动空间，再由外层 clip(shape) 裁掉溢出，不会画出控件范围。
- */
-private fun DrawScope.drawFlowingGlass(
-    w: Float, h: Float, radius: Float, rimPx: Float,
-    fillColors: List<Color>, sheenColors: List<Color>,
-    dark: Boolean, intensity: Float, time: Float, energy: Float,
-) {
-    val pad = 3.2.dp.toPx()
-    val rc = (radius - pad).coerceAtLeast(0f)
-    val left = pad
-    val top = pad
-    val right = w - pad
-    val bottom = h - pad
-    if (right - left < 2f || bottom - top < 2f) return
-    val x0 = left + rc
-    val x1 = right - rc
-    val y0 = top + rc
-    val y1 = bottom - rc
-    val straightH = (x1 - x0).coerceAtLeast(0f) // 上/下直边长度
-    val straightV = (y1 - y0).coerceAtLeast(0f) // 左/右直边长度
-    val halfPi = PI.toFloat() / 2f
-    val arc = rc * halfPi
-    val perimeter = 2f * straightH + 2f * straightV + 4f * arc
-    if (perimeter <= 1f) return
-
-    val e = energy.coerceIn(0f, 1f)
-    val amp = 2.6.dp.toPx() * e
-    val lambda1 = 44.dp.toPx()
-    val lambda2 = 25.dp.toPx()
-    val lambda3 = 16.dp.toPx()
-    val k1 = 2f * PI.toFloat() / lambda1
-    val k2 = 2f * PI.toFloat() / lambda2
-    val k3 = 2f * PI.toFloat() / lambda3
-    val envK = 2f * PI.toFloat() / (perimeter / 2.6f)
-
-    val samples = (perimeter / 2.5.dp.toPx()).toInt().coerceIn(96, 420)
-    val path = Path()
-    for (i in 0 until samples) {
-        val s0 = i.toFloat() / samples * perimeter
-        var s = s0
-        var px: Float
-        var py: Float
-        var nx: Float
-        var ny: Float
-        // 顺时针：上直边 → 右上圆角 → 右直边 → 右下圆角 → 下直边 → 左下圆角 → 左直边 → 左上圆角
-        if (s < straightH) {
-            px = x0 + s; py = top; nx = 0f; ny = -1f
-        } else {
-            s -= straightH
-            if (s < arc) {
-                val a = -halfPi + s / rc
-                px = x1 + cos(a) * rc; py = y0 + sin(a) * rc; nx = cos(a); ny = sin(a)
-            } else {
-                s -= arc
-                if (s < straightV) {
-                    px = right; py = y0 + s; nx = 1f; ny = 0f
-                } else {
-                    s -= straightV
-                    if (s < arc) {
-                        val a = s / rc
-                        px = x1 + cos(a) * rc; py = y1 + sin(a) * rc; nx = cos(a); ny = sin(a)
-                    } else {
-                        s -= arc
-                        if (s < straightH) {
-                            px = x1 - s; py = bottom; nx = 0f; ny = 1f
-                        } else {
-                            s -= straightH
-                            if (s < arc) {
-                                val a = halfPi + s / rc
-                                px = x0 + cos(a) * rc; py = y1 + sin(a) * rc; nx = cos(a); ny = sin(a)
-                            } else {
-                                s -= arc
-                                if (s < straightV) {
-                                    px = left; py = y1 - s; nx = -1f; ny = 0f
-                                } else {
-                                    s -= straightV
-                                    val a = PI.toFloat() + (s / rc).coerceAtMost(halfPi)
-                                    px = x0 + cos(a) * rc; py = y0 + sin(a) * rc; nx = cos(a); ny = sin(a)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        var fx = px
-        var fy = py
-        if (e > 0.001f) {
-            // 三组沿边缘行进的波：一前一后、波长不同，叠加出水面起伏
-            val wave = 0.52f * sin(k1 * s0 - 2.7f * time) +
-                0.30f * sin(k2 * s0 + 3.5f * time + 1.1f) +
-                0.18f * sin(k3 * s0 - 4.8f * time + 2.3f)
-            // 包络：沿边缘缓慢移动的“浪峰”和“浪谷”，不是均匀抖动
-            val env = 0.60f + 0.40f * sin(envK * s0 + time * 1.6f)
-            val disp = amp * wave * env
-            fx += nx * disp
-            fy += ny * disp
-        }
-        if (i == 0) path.moveTo(fx, fy) else path.lineTo(fx, fy)
-    }
-    path.close()
-
-    // 玻璃体（跟随水波轮廓）：白霜渐变 + 左上柔光
-    drawPath(path, brush = Brush.verticalGradient(fillColors, startY = 0f, endY = h))
-    drawPath(
-        path,
-        brush = Brush.radialGradient(sheenColors, center = Offset(w * 0.18f, h * 0.02f), radius = w * 0.9f),
-    )
-    // 水体边缘：冷色内晕（播放时更亮，像水贴着玻壁的光）
-    val tint = if (dark) Color(0xFFE6F5FF) else Color(0xFFB9D6FF)
-    drawPath(
-        path,
-        brush = Brush.linearGradient(
-            listOf(
-                tint.copy(alpha = (0.24f + 0.22f * e) * intensity),
-                Color.Transparent,
-                tint.copy(alpha = 0.05f * intensity + 0.10f * e),
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(w, h),
-        ),
-        style = Stroke(rimPx * 2.6f),
-    )
-    // 外圈发丝高光边：左上亮、右下弱
-    drawPath(
-        path,
-        brush = Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = (if (dark) 0.72f else 0.85f) * intensity),
-                Color.White.copy(alpha = 0.12f * intensity),
-                Color.White.copy(alpha = 0.36f * intensity),
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(w, h),
-        ),
-        style = Stroke(rimPx),
-    )
-    // 水光：播放时沿波峰游走的冷白反光（贴着轮廓走，只描边、不碰玻璃内部）
-    if (e > 0.01f) {
-        val ang = time * 1.25f
-        val cx = w / 2f
-        val cy = h / 2f
-        val rr = hypot(cx.toDouble(), cy.toDouble()).toFloat()
-        val dx = cos(ang) * rr
-        val dy = sin(ang) * rr
-        drawPath(
-            path,
-            brush = Brush.linearGradient(
-                listOf(Color.Transparent, Color(0xFFD9F2FF).copy(alpha = 0.62f * e * intensity.coerceAtMost(1.2f)), Color.Transparent),
-                start = Offset(cx - dx, cy - dy),
-                end = Offset(cx + dx, cy + dy),
-            ),
-            style = Stroke(rimPx * 1.7f),
-        )
-    }
-}
-
-/**
- * 给卡片套上主力版液态玻璃表面（自带 clip / 底色 / 边缘光）。
+ * 给卡片套上主力版液态玻璃表面（自带 clip / 底色 / 边缘光）；静态、干净。
  * @param corner 圆角
  * @param intensity 高光强度
  * @param rim 边缘光宽度
- * @param flowing 是否在播放时让边缘轮廓像水一样起伏成波形（迷你播放器、竖屏详情页封面边框使用）
  */
 @SuppressLint("NewApi")
 @Composable
@@ -334,7 +237,6 @@ fun Modifier.liquidGlass(
     corner: Dp = Corners.pane.dp,
     intensity: Float = 1f,
     rim: Dp = 1.4.dp,
-    flowing: Boolean = false,
 ): Modifier {
     if (!LiquidGlass.enabled) return this
     val p = LocalCloudyPalette.current
@@ -354,21 +256,7 @@ fun Modifier.liquidGlass(
         Color(0x99FFFFFF), Color(0x22FFFFFF), Color(0x00FFFFFF),
     )
 
-    if (flowing) {
-        // 流动玻璃：逐帧重画波形轮廓（绘制阶段读 LiquidGlassFlow 状态，不触发重组）
-        return this
-            .clip(shape)
-            .drawBehind {
-                drawFlowingGlass(
-                    w = size.width, h = size.height, radius = corner.toPx(), rimPx = rim.toPx(),
-                    fillColors = fillColors, sheenColors = sheenColors, dark = dark,
-                    intensity = intensity,
-                    time = LiquidGlassFlow.timeSec, energy = LiquidGlassFlow.energy,
-                )
-            }
-    }
-
-    // —— 静态玻璃：白霜底 + AGSL 镜面边缘光（API 33+），API 31/32 用渐变描边近似 ——
+    // AGSL 镜面边缘光（API 33+），API 31/32 用渐变描边近似
     val shader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(GLASS_AGSL) }

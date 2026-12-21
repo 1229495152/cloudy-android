@@ -135,7 +135,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 DividerLine()
                 SettingsRow(
                     "高级液态玻璃",
-                    "Apple Liquid Glass 风格：镜面边缘光、折光色散，播放时玻璃边框如水波随音律起伏（主力版专属；关闭后使用经典渐变玻璃）",
+                    "Apple Liquid Glass 风格：镜面边缘光与折光色散；播放时迷你播放器上边界中间一小段随音律流动成水波波形（主力版专属；关闭后使用经典渐变玻璃）",
                 ) {
                     SwitchBox(checked = UI.liquidGlass, onChange = { on ->
                         UI.liquidGlass = on
@@ -263,7 +263,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.20 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.21 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 

@@ -329,7 +329,7 @@ private fun NavItem(spec: NavSpec, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MiniPlayerBar(modifier: Modifier = Modifier) {
+internal fun MiniPlayerBar(modifier: Modifier = Modifier) {
     val p = LocalCloudyPalette.current
     val t = Player.current
     androidx.compose.animation.AnimatedVisibility(
@@ -368,10 +368,15 @@ private fun MiniPlayerBar(modifier: Modifier = Modifier) {
                 .graphicsLayer { scaleX = press; scaleY = press },
         ) {
             Box(
-                // 主力版：Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
-                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f, flowing = true)
+                // 主力版：静态 Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
+                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
                 else Modifier.matchParentSize().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
-            )
+            ) {
+                if (LiquidGlass.enabled) {
+                    // 音律律动只画在上边界中间一小段：随音律流动的水波波形（不再扭曲边框、不在玻璃体内画东西）
+                    MiniWaveEdge(Modifier.matchParentSize().clip(shape))
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().clip(shape)
                     .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }

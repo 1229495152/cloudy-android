@@ -307,15 +307,27 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
     }
 
     val wideLayout = LocalWideLayout.current
-    Column(
-        Modifier.fillMaxSize().background(p.bg)
-            .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
-            .padding(
-                top = if (wideLayout) 10.dp else 40.dp,
-                bottom = if (wideLayout) 12.dp else 20.dp,
-                start = 16.dp, end = 16.dp,
-            )
-    ) {
+    // 歌单详情页底部为迷你播放器留位（播放时出现，避免盖住最后一首歌）
+    val miniShown = Player.current != null
+    val bottomPad by animateDpAsState(
+        targetValue = when {
+            miniShown -> if (wideLayout) 84.dp else 86.dp
+            wideLayout -> 12.dp
+            else -> 20.dp
+        },
+        animationSpec = tween(320),
+        label = "playlistBottomPad",
+    )
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
+                .padding(
+                    top = if (wideLayout) 10.dp else 40.dp,
+                    bottom = bottomPad,
+                    start = 16.dp, end = 16.dp,
+                )
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("‹ 返回", 15, FontWeight.SemiBold, color = p.accent, modifier = Modifier.clickable { onClose() })
             Spacer(Modifier.weight(1f))
@@ -347,5 +359,8 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
                 }
             }
         }
+        }
+        // 歌单详情页也保留迷你播放器（横竖屏共用同一组件；点它照常展开正在播放页）
+        MiniPlayerBar(Modifier.align(Alignment.BottomCenter))
     }
 }

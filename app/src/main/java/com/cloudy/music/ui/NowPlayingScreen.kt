@@ -324,7 +324,7 @@ private fun NowPlayingPortrait(
                         Modifier
                             .then(
                                 if (LiquidGlass.enabled) Modifier
-                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, flowing = true)
+                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp)
                                     .padding(9.dp)
                                 else Modifier
                             )

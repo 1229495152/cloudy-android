@@ -178,6 +178,11 @@ private fun Root() {
 
             val overlay = !UI.carMode
 
+            // 歌单 / 我喜欢的音乐 曲目页：放在正在播放页之下，这样在歌单页点底部迷你播放器
+            // 可以直接在其上方展开正在播放页；关闭播放页后仍回到歌单页。
+            val pref = UI.playlistOpen
+            if (pref != null && overlay) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
+
             // 正在播放页：横竖屏都在页面内部做「从迷你条位置展开」的揭示动画，
             // 外层 AnimatedVisibility 不再叠淡入/缩放（避免动画被盖掉或叠加）。
             AnimatedVisibility(
@@ -234,10 +239,6 @@ private fun Root() {
 
             // 登录对话框（扫码 / Cookie）：横屏同样可用（登录入口 我的 / 设置 / 私人FM）
             if (UI.loginDialogOpen && overlay) LoginDialog(onClose = { UI.loginDialogOpen = false })
-
-            // 歌单 / 我喜欢的音乐 曲目页
-            val pref = UI.playlistOpen
-            if (pref != null && overlay) PlaylistScreen(pref, onClose = { UI.playlistOpen = null })
 
             // 主力版专属：点新歌时液态玻璃小方块以果冻质感弹出、飞入迷你播放器后再切歌
             JellyHost()
