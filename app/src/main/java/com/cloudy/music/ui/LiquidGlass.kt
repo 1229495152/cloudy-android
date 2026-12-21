@@ -18,14 +18,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cloudy.music.BuildConfig
@@ -49,8 +53,9 @@ import kotlin.math.sin
  *  - 可在 设置 → 外观与动效 → 高级液态玻璃 开关；关闭后走经典渐变玻璃
  * 兼容版（BuildConfig.APPLICATION_ID 不同）完全没有这个效果。
  *
- * 「随音律律动」不再扭曲玻璃边框（v2.1.20 的整圈水波边框已废弃）：改为只在迷你播放器上边界的
- * 中间一小段绘制波形图 [MiniWaveEdge]，玻璃本身保持干净、通透的静态质感。
+ * 音律律动：玻璃本身保持干净、通透的静态质感；播放时只有「上边缘中间一小段」从静态发丝高光
+ * 变成一条随音律流动的水波波形（[MusicWaveEdge]）。liquidGlass(topWaveGap = true) 会在波形可见时
+ * 把这一段静态边缘光让出来，波形两端与静态顶边同高相接，只有一层波形，没有静止的线叠在上面。
  */
 object LiquidGlass {
     /** 是否为主力版（拥有高级液态玻璃能力）。 */
@@ -103,20 +108,22 @@ fun LiquidGlassFlowDriver() {
     }
 }
 
+/** 波形带占据上边缘的宽度（居中，约占 44%、最宽 360dp）；liquidGlass 的让位缺口与波形用同一公式。 */
+private fun waveSpanPx(width: Float, density: Float): Float = minOf(width * 0.44f, 360f * density)
+
 /**
- * 迷你播放器上边界中间一小段的水波律动（波形图）。
- * 参考 GitHub 上音频可视化（Andbal23/dynamic-music-pill 的 Waveform 可视化、evan-moon/simple-waveform-visualizer
- * 的 Canvas 波形渲染）的通用做法：只取一条居中的波形带，两端用包络收束为 0，能量驱动振幅。
- *  - 只占顶部约 44% 宽度、居中；上下起伏只发生在顶边附近，不碰玻璃内部与其它边；
- *  - 两组沿水平方向行进的正弦波 + 一组小谐波叠加，形成像水面一样起伏的波形，波峰随时间横向流动；
- *  - 下面再画一条更淡的倒影水纹，增强“水”的层次；
- *  - 宽而淡的冷色水光 + 细亮主线，水平渐变让两端自然淡出；
- *  - 暂停 / 动效关时能量归零，波形回到平直流线并消失。
+ * 上边缘中间一小段的水波波形（随音律流动）：
+ * 参考 GitHub 音频波形可视化（Andbal23/dynamic-music-pill 的波形可视化、evan-moon/simple-waveform-visualizer
+ * 的 Canvas 波形渲染）的通用做法：居中一条波形带，两端用 sin³ 包络收束到 0，能量驱动振幅。
+ *  - 只有一层波形：基线就落在玻璃顶边的发丝高光上（y≈0.75dp），只向下起伏；
+ *    包络在两端为 0 → 波形两端与 static 顶边无缝相接；不再画倒影/第二层线。
+ *  - 两组沿水平方向行进的正弦波 + 一组小谐波叠加，波峰随时间横向流动。
+ *  - 暂停 / 动效关时能量归零，不绘制任何东西，静态顶边恢复原样。
  */
 @Composable
-fun MiniWaveEdge(modifier: Modifier = Modifier) {
+fun MusicWaveEdge(modifier: Modifier = Modifier) {
     val dark = LocalCloudyPalette.current.dark
-    val line = if (dark) Color(0xFFEAF7FF) else Color(0xFF2F7BF6)
+    val line = if (dark) Color(0xFFF2FAFF) else Color(0xFF2F7BF6)
     val glowCol = if (dark) Color(0xFF9FE0FF) else Color(0xFF5CA8FF)
     Canvas(modifier) {
         val e = LiquidGlassFlow.energy
@@ -124,45 +131,39 @@ fun MiniWaveEdge(modifier: Modifier = Modifier) {
         val t = LiquidGlassFlow.timeSec
         val w = size.width
         val h = size.height
-        val span = minOf(w * 0.44f, 360.dp.toPx())
+        val span = waveSpanPx(w, density)
         if (span <= 4f) return@Canvas
         val x0 = (w - span) / 2f
-        val baseY = 1.7.dp.toPx()
-        val maxAmp = minOf(5.2.dp.toPx() * e, h * 0.4f)
+        val baseY = 0.75.dp.toPx() // 与玻璃顶边发丝高光同高
+        val maxAmp = minOf(4.8.dp.toPx() * e, h * 0.35f)
         val steps = 64
         val main = Path()
-        val echo = Path()
         for (i in 0..steps) {
             val u = i / steps.toFloat()
             val x = x0 + u * span
             val bell = sin(PI * u).toFloat()
-            val env = bell * bell * bell // 两端平滑收束到 0：只有上边界中间一段有波形
+            val env = bell * bell * bell // 两端平滑收束到 0：无缝接回静态顶边
             val phase = u * 2f * PI.toFloat() * 2.0f
-            val v1 = 0.58f * sin(phase - t * 2.8f) +
+            val v = 0.58f * sin(phase - t * 2.8f) +
                 0.28f * sin(phase * 1.85f + t * 3.6f + 1.3f) +
                 0.14f * sin(phase * 3.0f - t * 5.1f + 0.5f)
-            val y = baseY + env * maxAmp * (0.50f + 0.50f * v1)
+            // 只向下起伏：0 表示贴着顶边，波峰朝玻璃内侧
+            val y = baseY + env * maxAmp * (0.50f + 0.50f * v)
             if (i == 0) main.moveTo(x, y) else main.lineTo(x, y)
-            // 下方更淡的倒影水纹
-            val v2 = 0.60f * sin(phase * 1.3f - t * 2.2f + 1.0f) + 0.40f * sin(phase * 2.3f + t * 2.9f + 0.6f)
-            val y2 = baseY + 2.6.dp.toPx() + env * maxAmp * 0.55f * (0.55f + 0.45f * v2)
-            if (i == 0) echo.moveTo(x, y2) else echo.lineTo(x, y2)
         }
         val grad = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, line.copy(alpha = 0.55f), line, line.copy(alpha = 0.55f), Color.Transparent),
+            colors = listOf(line.copy(alpha = 0.86f), line, line.copy(alpha = 0.74f)),
             startX = x0, endX = x0 + span,
         )
-        drawPath(
-            echo, brush = grad, alpha = 0.35f * e,
-            style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+        // 一层淡淡的水光（贴着波形，不是第二条线）
         drawPath(
             main, color = glowCol.copy(alpha = 0.20f * e),
-            style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+        // 唯一的主波形线
         drawPath(
-            main, brush = grad, alpha = (0.55f + 0.45f * e).coerceAtMost(1f),
-            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            main, brush = grad, alpha = (0.72f + 0.28f * e).coerceAtMost(1f),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
@@ -230,6 +231,8 @@ half4 main(float2 fragCoord) {
  * @param corner 圆角
  * @param intensity 高光强度
  * @param rim 边缘光宽度
+ * @param topWaveGap 播放时把上边缘中间一小段（与 [MusicWaveEdge] 相同的宽度）的静态边缘光让给水波波形，
+ *                  波形不可见（暂停 / 动效关 / 非播放）时自动恢复静态顶边，不会出现「一层波动一层静止」
  */
 @SuppressLint("NewApi")
 @Composable
@@ -237,6 +240,7 @@ fun Modifier.liquidGlass(
     corner: Dp = Corners.pane.dp,
     intensity: Float = 1f,
     rim: Dp = 1.4.dp,
+    topWaveGap: Boolean = false,
 ): Modifier {
     if (!LiquidGlass.enabled) return this
     val p = LocalCloudyPalette.current
@@ -290,48 +294,65 @@ fun Modifier.liquidGlass(
             val rw = rim.toPx()
             val w = size.width
             val h = size.height
-            val sb = shaderBrush
-            if (shader != null && sb != null) {
-                runCatching {
-                    shader.setFloatUniform("size", w, h)
-                    shader.setFloatUniform("radius", r)
-                    shader.setFloatUniform("rimWidth", rw * 1.35f)
-                    shader.setFloatUniform("lightDir", -0.45f, -0.89f)
-                    shader.setFloatUniform("highlightColor", rimLevel, rimLevel, rimLevel)
-                    shader.setFloatUniform("intensity", 0.95f * intensity)
-                    shader.setFloatUniform("dispersion", 0.9f)
-                    drawRect(brush = sb, size = size)
+            fun DrawScope.drawRim() {
+                val sb = shaderBrush
+                if (shader != null && sb != null) {
+                    runCatching {
+                        shader.setFloatUniform("size", w, h)
+                        shader.setFloatUniform("radius", r)
+                        shader.setFloatUniform("rimWidth", rw * 1.35f)
+                        shader.setFloatUniform("lightDir", -0.45f, -0.89f)
+                        shader.setFloatUniform("highlightColor", rimLevel, rimLevel, rimLevel)
+                        shader.setFloatUniform("intensity", 0.95f * intensity)
+                        shader.setFloatUniform("dispersion", 0.9f)
+                        drawRect(brush = sb, size = size)
+                    }
+                } else {
+                    // API 31/32 回退：用渐变描边近似边缘受光与内晕
+                    val tint = if (dark) Color.White else Color(0xFFC4DBFF)
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            listOf(tint.copy(alpha = 0.30f * intensity), Color.Transparent, tint.copy(alpha = 0.05f * intensity)),
+                            start = Offset(0f, 0f),
+                            end = Offset(w * 0.55f, h * 0.7f),
+                        ),
+                        topLeft = Offset(rw * 1.3f, rw * 1.3f),
+                        size = Size((w - rw * 2.6f).coerceAtLeast(0f), (h - rw * 2.6f).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius((r - rw * 1.3f).coerceAtLeast(0f), (r - rw * 1.3f).coerceAtLeast(0f)),
+                        style = Stroke(rw * 2.2f),
+                    )
                 }
-            } else {
-                // API 31/32 回退：用渐变描边近似边缘受光与内晕
-                val tint = if (dark) Color.White else Color(0xFFC4DBFF)
+                // 外圈发丝高光边：左上亮、右下弱
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        listOf(tint.copy(alpha = 0.30f * intensity), Color.Transparent, tint.copy(alpha = 0.05f * intensity)),
+                        colors = listOf(
+                            Color.White.copy(alpha = (if (dark) 0.70f else 0.85f) * intensity * rimLevel.coerceAtMost(1f)),
+                            Color.White.copy(alpha = 0.10f * intensity),
+                            Color.White.copy(alpha = 0.34f * intensity * rimLevel.coerceAtMost(1f)),
+                        ),
                         start = Offset(0f, 0f),
-                        end = Offset(w * 0.55f, h * 0.7f),
+                        end = Offset(w, h),
                     ),
-                    topLeft = Offset(rw * 1.3f, rw * 1.3f),
-                    size = Size((w - rw * 2.6f).coerceAtLeast(0f), (h - rw * 2.6f).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius((r - rw * 1.3f).coerceAtLeast(0f), (r - rw * 1.3f).coerceAtLeast(0f)),
-                    style = Stroke(rw * 2.2f),
+                    topLeft = Offset(rw / 2f, rw / 2f),
+                    size = Size((w - rw).coerceAtLeast(0f), (h - rw).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((r - rw / 2f).coerceAtLeast(0f), (r - rw / 2f).coerceAtLeast(0f)),
+                    style = Stroke(rw),
                 )
             }
-            // 外圈发丝高光边：左上亮、右下弱
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (dark) 0.70f else 0.85f) * intensity * rimLevel.coerceAtMost(1f)),
-                        Color.White.copy(alpha = 0.10f * intensity),
-                        Color.White.copy(alpha = 0.34f * intensity * rimLevel.coerceAtMost(1f)),
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h),
-                ),
-                topLeft = Offset(rw / 2f, rw / 2f),
-                size = Size((w - rw).coerceAtLeast(0f), (h - rw).coerceAtLeast(0f)),
-                cornerRadius = CornerRadius((r - rw / 2f).coerceAtLeast(0f), (r - rw / 2f).coerceAtLeast(0f)),
-                style = Stroke(rw),
-            )
+            // 波形可见时：上边缘中间一段不做静态边缘光（让给水波波形）；否则画完整静态边缘光
+            if (topWaveGap && LiquidGlassFlow.energy > 0.012f) {
+                val span = waveSpanPx(w, density)
+                val gap = Path().apply {
+                    addRect(
+                        Rect(
+                            Offset((w - span) / 2f, -24.dp.toPx()),
+                            Size(span, 24.dp.toPx() + 12.dp.toPx()),
+                        )
+                    )
+                }
+                clipPath(gap, ClipOp.Difference) { drawRim() }
+            } else {
+                drawRim()
+            }
         }
 }

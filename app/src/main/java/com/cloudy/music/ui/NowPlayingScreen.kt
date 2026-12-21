@@ -319,31 +319,36 @@ private fun NowPlayingPortrait(
 
                 // 封面静态占位（测量最终位置）；飞行时由外层 flight 副本接管
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    // 主力版高级液态玻璃：给竖屏封面加一圈液态玻璃边框，播放时随音律流动
+                    // 主力版高级液态玻璃：给竖屏封面加一圈液态玻璃边框，播放时上边缘中间随音律流动成水波
                     Box(
                         Modifier
                             .then(
                                 if (LiquidGlass.enabled) Modifier
-                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp)
-                                    .padding(9.dp)
+                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, topWaveGap = true)
                                 else Modifier
                             )
                             .graphicsLayer { alpha = staticWeight() }
                     ) {
-                        Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
-                            // 切歌：旧封面向外淡出缩小、新封面带轻微放大淡入
-                            AnimatedContent(
-                                targetState = t,
-                                contentKey = { it.id },
-                                transitionSpec = {
-                                    if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
-                                    else (fadeIn(tween(360, easing = MotionTokens.ease)) +
-                                        scaleIn(tween(420, easing = MotionTokens.ease), initialScale = 0.88f)) togetherWith
-                                        (fadeOut(tween(200, easing = MotionTokens.ease)) +
-                                            scaleOut(tween(260, easing = MotionTokens.ease), targetScale = 1.06f))
-                                },
-                                label = "npCoverChange",
-                            ) { tr -> CoverImageFade(tr.cover, coverSize, Corners.pane) }
+                        Box(Modifier.then(if (LiquidGlass.enabled) Modifier.padding(9.dp) else Modifier)) {
+                            Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
+                                // 切歌：旧封面向外淡出缩小、新封面带轻微放大淡入
+                                AnimatedContent(
+                                    targetState = t,
+                                    contentKey = { it.id },
+                                    transitionSpec = {
+                                        if (UI.motion == MotionLevel.OFF) EnterTransition.None togetherWith ExitTransition.None
+                                        else (fadeIn(tween(360, easing = MotionTokens.ease)) +
+                                            scaleIn(tween(420, easing = MotionTokens.ease), initialScale = 0.88f)) togetherWith
+                                            (fadeOut(tween(200, easing = MotionTokens.ease)) +
+                                                scaleOut(tween(260, easing = MotionTokens.ease), targetScale = 1.06f))
+                                    },
+                                    label = "npCoverChange",
+                                ) { tr -> CoverImageFade(tr.cover, coverSize, Corners.pane) }
+                            }
+                        }
+                        if (LiquidGlass.enabled) {
+                            // 与迷你播放器同款：只有上边缘中间一小段的水波波形（让出静态顶边，单层波形）
+                            MusicWaveEdge(Modifier.matchParentSize().clip(RoundedCornerShape((Corners.pane + 9).dp)))
                         }
                     }
                 }
@@ -394,7 +399,7 @@ private fun NowPlayingPortrait(
                         AnimatedCenteredLyrics(
                             Modifier.fillMaxSize().padding(vertical = 6.dp),
                             // 竖屏播放页歌词也放大一档
-                            activeSize = 26, nearSize = 16, farSize = 12, showFar = false,
+                            activeSize = 26, nearSize = 16, farSize = 12, showFar = true,
                         )
                     }
                 }

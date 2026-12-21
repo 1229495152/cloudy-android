@@ -369,12 +369,12 @@ internal fun MiniPlayerBar(modifier: Modifier = Modifier) {
         ) {
             Box(
                 // 主力版：静态 Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
-                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
+                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f, topWaveGap = true)
                 else Modifier.matchParentSize().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
             ) {
                 if (LiquidGlass.enabled) {
-                    // 音律律动只画在上边界中间一小段：随音律流动的水波波形（不再扭曲边框、不在玻璃体内画东西）
-                    MiniWaveEdge(Modifier.matchParentSize().clip(shape))
+                    // 音律律动只画在上边界中间一小段：随音律流动的水波波形（让出静态顶边，只有一层波形）
+                    MusicWaveEdge(Modifier.matchParentSize().clip(shape))
                 }
             }
             Row(
