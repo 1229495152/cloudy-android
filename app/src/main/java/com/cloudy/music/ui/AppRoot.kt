@@ -107,8 +107,6 @@ fun exitCarMode() {
 
 @Composable
 fun CloudyApp() {
-    // 播放时驱动液态玻璃随音律流动（全局唯一一份帧循环，暂停/动效关时自动停下）
-    LiquidGlassFlowDriver()
     val palette = if (UI.dark) DarkPalette else LightPalette
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -366,14 +364,9 @@ internal fun MiniPlayerBar(modifier: Modifier = Modifier) {
         ) {
             Box(
                 // 主力版：静态 Liquid Glass 表面（通透白霜 + 镜面边缘光/色散）；兼容版：原来的渐变玻璃底
-                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f, topWaveGap = true)
+                if (LiquidGlass.enabled) Modifier.matchParentSize().liquidGlass(corner = Corners.pane.dp, intensity = 1.1f)
                 else Modifier.matchParentSize().clip(shape).background(glassFill).border(1.dp, glassEdge, shape),
-            ) {
-                if (LiquidGlass.enabled) {
-                    // 音律律动只画在上边界中间一小段：随音律流动的水波波形（让出静态顶边，只有一层波形）
-                    MusicWaveEdge(Modifier.matchParentSize().clip(shape))
-                }
-            }
+            )
             Row(
                 Modifier.fillMaxWidth().clip(shape)
                     .clickable(interactionSource = interaction, indication = null) { UI.nowPlayingOpen = true }

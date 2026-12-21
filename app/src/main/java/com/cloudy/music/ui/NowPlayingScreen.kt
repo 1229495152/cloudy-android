@@ -319,12 +319,12 @@ private fun NowPlayingPortrait(
 
                 // 封面静态占位（测量最终位置）；飞行时由外层 flight 副本接管
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    // 主力版高级液态玻璃：给竖屏封面加一圈液态玻璃边框，播放时上边缘中间随音律流动成水波
+                    // 主力版高级液态玻璃：给竖屏封面加一圈静态液态玻璃边框（不做律动）
                     Box(
                         Modifier
                             .then(
                                 if (LiquidGlass.enabled) Modifier
-                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp, fullWaveGap = true)
+                                    .liquidGlass(corner = (Corners.pane + 9).dp, intensity = 1.05f, rim = 1.6.dp)
                                 else Modifier
                             )
                             .graphicsLayer { alpha = staticWeight() }
@@ -345,15 +345,6 @@ private fun NowPlayingPortrait(
                                     label = "npCoverChange",
                                 ) { tr -> CoverImageFade(tr.cover, coverSize, Corners.pane) }
                             }
-                        }
-                        if (LiquidGlass.enabled) {
-                            // 竖屏封面液态玻璃边框：四周整圈都是随音律流动的水波波形（让出静态边缘光）
-                            PerimeterWaveEdge(
-                                modifier = Modifier.matchParentSize().clip(RoundedCornerShape((Corners.pane + 9).dp)),
-                                corner = (Corners.pane + 9).dp,
-                                rim = 1.6.dp,
-                                maxInset = 8.dp,
-                            )
                         }
                     }
                 }

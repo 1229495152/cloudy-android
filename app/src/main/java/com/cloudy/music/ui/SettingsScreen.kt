@@ -135,26 +135,12 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 DividerLine()
                 SettingsRow(
                     "高级液态玻璃",
-                    "Apple Liquid Glass 风格：镜面边缘光与折光色散；播放时迷你播放器上边界中间一小段随音律流动成水波波形（主力版专属；关闭后使用经典渐变玻璃）",
+                    "Apple Liquid Glass 风格：半透明白霜玻璃体、镜面边缘光与折光色散（主力版专属；关闭后使用经典渐变玻璃）",
                 ) {
                     SwitchBox(checked = UI.liquidGlass, onChange = { on ->
                         UI.liquidGlass = on
                         com.cloudy.music.Prefs.putBool("liquid_glass_advanced", on)
                     })
-                }
-                DividerLine()
-                SettingsRow(
-                    "律动档位",
-                    "关闭 / 轻柔 / 标准 / 强 / 超强：迷你播放器与竖屏封面液态玻璃的水波幅度档位（默认「强」）",
-                ) {
-                    SegmentedControl(
-                        options = listOf("关闭", "轻柔", "标准", "强", "超强"),
-                        selected = UI.rhythmLevel,
-                        onSelect = {
-                            UI.rhythmLevel = it
-                            com.cloudy.music.Prefs.putInt("rhythm_level", it)
-                        },
-                    )
                 }
             }
             DividerLine()
@@ -277,7 +263,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.24 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.25 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 
