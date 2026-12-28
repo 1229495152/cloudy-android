@@ -10,11 +10,12 @@
 
 ---
 
-## 最新更新：v2.1.26
+## 最新更新：v2.1.27
 
 > **特别鸣谢：B站用户 亚星纤维**
 
-- **修复「每日推荐」显示成新歌榜**：首页与车载「每日推荐」改用 `/api/v3/discovery/recommend/songs`（`NetEase.dailyRecommendSongs()`）的个性化日推；未登录提示登录，登录 / 切号自动重拉。
+- **修复 GitHub Issue #1 / 宫城姬野反馈（播放页控件贴边）**：竖屏正在播放页底部控制区留白 14→28dp（并叠加载体的导航栏安全区），播放控件不再贴底；关闭「全面屏沉浸」时顶部加 `statusBarsPadding()`，「收起 / 更多」不再紧贴状态栏；车载 / 横屏完整播放页同款避让（退出按钮与舞台上下内边距加大）。包含 v2.1.26 全部更新（日推修复、墨水屏版、设置持久化、导航栏重叠修复、界面大小调节与 1280×720 自动放大）。
+- v2.1.26：**修复「每日推荐」显示成新歌榜**：首页与车载「每日推荐」改用 `/api/v3/discovery/recommend/songs`（`NetEase.dailyRecommendSongs()`）的个性化日推；未登录提示登录，登录 / 切号自动重拉。
 - **墨水屏单独立项：全新「墨水屏版」（独立模块 `eink`，包名 `com.cloudy.music.eink`）**：高对比浅色配色（纯白底 / 纯黑字 / 深灰次级字 / 实黑描边）；不加载专辑封面图片（浅灰占位块 + ♪）；固定静态界面、静态背景、关高刷新 / 沉浸、不启用液态玻璃；设置深色模式替换为「墨水屏优化」说明。
 - **修复设置退出后失效**：深色模式 / 动效 / 播放页背景 / 音质 / 桌面歌词全部持久化到 Prefs 并在启动时恢复。
 - **修复非全面屏底部导航重叠**：Root 统一 `navigationBarsPadding()`。
@@ -124,14 +125,14 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.26.apk`](dist/cloudy-android12-v2.1.26.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.26.apk`](dist/cloudy-compat-android6-11-v2.1.26.apk) |
-| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.26-eink.apk`](dist/cloudy-eink-v2.1.26-eink.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.27.apk`](dist/cloudy-android12-v2.1.27.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.27.apk`](dist/cloudy-compat-android6-11-v2.1.27.apk) |
+| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.27-eink.apk`](dist/cloudy-eink-v2.1.27-eink.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.26.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.27.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）

@@ -304,7 +304,17 @@ private fun NowPlayingPortrait(
             }
         }
 
-        Column(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 14.dp, start = 22.dp, end = 22.dp)) {
+        // 关闭「全面屏沉浸」时状态栏可见：顶部让出状态栏高度，避免「收起 / 更多」贴在状态栏上；
+        // 底部控件区加大留白（底部导航栏安全区由 Root 的 navigationBarsPadding 统一处理），不再贴着屏幕底边。
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (UI.immersive) Modifier else Modifier.statusBarsPadding())
+                .padding(
+                    top = if (UI.immersive) 24.dp else 10.dp,
+                    bottom = 28.dp,
+                    start = 22.dp, end = 22.dp,
+                )
+        ) {
             // 顶栏：只留收起，歌名和歌手都放到封面下面居中
             Row(Modifier.fillMaxWidth().graphicsLayer { alpha = open() }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
