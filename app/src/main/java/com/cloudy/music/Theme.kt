@@ -76,6 +76,23 @@ val EInkPalette = CloudyPalette(
     cardShade = Color(0x14000000),
 )
 
+/** 墨水屏深色模式：纯黑底 + 纯白主文字 + 浅灰强调，保持墨水屏上的高对比（深色下对比度同样拉满）。 */
+val EInkDarkPalette = CloudyPalette(
+    dark = true,
+    bg = Color(0xFF000000),
+    sidebar = Color(0xFF0C0C0C),
+    text = Color(0xFFFFFFFF),
+    muted = Color(0xFFD0D0D0),
+    faint = Color(0xFF9A9A9A),
+    hairline = Color(0x55FFFFFF),
+    hover = Color(0x1AFFFFFF),
+    press = Color(0x2EFFFFFF),
+    accent = Color(0xFFEDEDED),
+    onAccent = Color(0xFF000000),
+    pane = Color(0xFF121212),
+    cardShade = Color(0x66000000),
+)
+
 val LocalCloudyPalette = staticCompositionLocalOf { DarkPalette }
 
 /** Cloudy 的圆角规则：8 小件 · 14 卡片/行/封面 · 20 面板 · 26 最大（对话框/设置）· 999 胶囊 */

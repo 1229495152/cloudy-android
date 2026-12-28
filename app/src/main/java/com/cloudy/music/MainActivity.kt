@@ -74,18 +74,24 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
         // 设置持久化：退出 / 重启后恢复上次的外观、动效、音质、背景、界面缩放等所有选项
-        UI.dark = Prefs.getBool("dark_mode", true)
+        // 墨水屏版默认：浅色、静态界面/背景、关高刷/沉浸；用户在设置里改过则按保存值恢复
+        UI.dark = Prefs.getBool("dark_mode", !EInk.enabled)
         UI.showHotComments = Prefs.getBool("show_comments", true)
         UI.carPlaylistIds = Prefs.getString("car_playlist_ids")
             .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
         UI.carFmShow = Prefs.getBool("car_fm_show", true)
-        UI.highRefresh = Prefs.getBool("high_refresh", true)
-        UI.immersive = Prefs.getBool("immersive", true)
+        UI.highRefresh = Prefs.getBool("high_refresh", !EInk.enabled)
+        UI.immersive = Prefs.getBool("immersive", !EInk.enabled)
         UI.landscapeAutoCar = Prefs.getBool("landscape_auto_car", false)
         UI.liquidGlass = Prefs.getBool("liquid_glass_advanced", true)
-        UI.motion = runCatching { MotionLevel.valueOf(Prefs.getString("motion", MotionLevel.FULL.name)) }.getOrDefault(MotionLevel.FULL)
-        UI.backdrop = runCatching { BackdropStyle.valueOf(Prefs.getString("backdrop", BackdropStyle.SILK.name)) }.getOrDefault(BackdropStyle.SILK)
+        UI.motion = runCatching {
+            MotionLevel.valueOf(Prefs.getString("motion", if (EInk.enabled) MotionLevel.OFF.name else MotionLevel.FULL.name))
+        }.getOrDefault(if (EInk.enabled) MotionLevel.OFF else MotionLevel.FULL)
+        UI.backdrop = runCatching {
+            BackdropStyle.valueOf(Prefs.getString("backdrop", if (EInk.enabled) BackdropStyle.STATIC.name else BackdropStyle.SILK.name))
+        }.getOrDefault(if (EInk.enabled) BackdropStyle.STATIC else BackdropStyle.SILK)
         UI.quality = runCatching { QualityLevel.valueOf(Prefs.getString("quality", QualityLevel.EXHIGH.name)) }.getOrDefault(QualityLevel.EXHIGH)
+        UI.einkCoverAlgo = Prefs.getInt("eink_cover_algo", 2).coerceIn(0, 2)
         UI.uiScale = Prefs.getFloat("ui_scale", 1f).coerceIn(0.7f, 2f)
         UI.uiScaleHome = Prefs.getFloat("ui_scale_home", 1f).coerceIn(0.7f, 2f)
         UI.uiScaleFm = Prefs.getFloat("ui_scale_fm", 1f).coerceIn(0.7f, 2f)
@@ -95,15 +101,6 @@ class MainActivity : ComponentActivity() {
         UI.desktopLyric = Prefs.getBool("desktop_lyric", false)
         if (UI.desktopLyric) {
             runCatching { if (DeskLyric.canDraw(this)) DeskLyric.start(this) else UI.desktopLyric = false }
-        }
-        // 墨水屏版：独立优化——固定高对比浅色、静态界面、不启用液态玻璃与高刷新
-        if (EInk.enabled) {
-            UI.dark = false
-            UI.motion = MotionLevel.OFF
-            UI.backdrop = BackdropStyle.STATIC
-            UI.highRefresh = false
-            UI.immersive = false
-            UI.liquidGlass = false
         }
         enableEdgeToEdge()
         setContent { Root() }
@@ -152,8 +149,9 @@ private fun Root() {
             else -> 1f
         }
         val uiScale = autoUiScale * UI.uiScale.coerceIn(0.7f, 2f)
-        val rootBg = if (com.cloudy.music.EInk.enabled) com.cloudy.music.EInkPalette.bg
-            else if (UI.dark) com.cloudy.music.DarkPalette.bg else com.cloudy.music.LightPalette.bg
+        val rootBg = if (com.cloudy.music.EInk.enabled) {
+            if (UI.dark) com.cloudy.music.EInkDarkPalette.bg else com.cloudy.music.EInkPalette.bg
+        } else if (UI.dark) com.cloudy.music.DarkPalette.bg else com.cloudy.music.LightPalette.bg
 
         CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides

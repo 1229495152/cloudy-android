@@ -111,7 +111,8 @@ object CoverCache {
             if (b == null) { f.delete(); null } else {
                 f.setLastModified(System.currentTimeMillis())
                 android.util.Log.d(TAG, "disk hit ${f.name.take(8)} (${f.length()}B)")
-                b.asImageBitmap()
+                // 磁盘里保存的是原始彩色降采样图；墨水屏版在内存中按当前算法处理
+                if (com.cloudy.music.EInk.enabled) EInkCover.process(b).asImageBitmap() else b.asImageBitmap()
             }
         } catch (e: Exception) { null }
     }
@@ -131,7 +132,7 @@ object CoverCache {
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
             saveToDisk(n, bmp)
             android.util.Log.d(TAG, "network ${fileName(n).take(8)} (${bytes.size}B -> ${bmp.width}x${bmp.height})")
-            return bmp.asImageBitmap()
+            return if (com.cloudy.music.EInk.enabled) EInkCover.process(bmp).asImageBitmap() else bmp.asImageBitmap()
         } catch (e: Exception) { return null }
     }
 
@@ -161,6 +162,11 @@ object CoverCache {
     fun diskSizeBytes(): Long =
         diskDir?.listFiles { f -> f.isFile && f.name.endsWith(".jpg") }?.sumOf { it.length() } ?: 0L
 
+    /** 只清内存（切换墨水屏封面算法时用；磁盘原始图保留，下次按新算法重新处理）。 */
+    fun evictMemoryOnly() {
+        mem.evictAll()
+    }
+
     /** 清理全部封面缓存（内存 + 磁盘）。 */
     fun clearAll() {
         mem.evictAll()
@@ -173,28 +179,13 @@ fun cachedCover(url: String): ImageBitmap? = CoverCache.cached(url)
 
 @Composable
 fun CoverImage(url: String, size: Dp, corner: Int = 14) {
-    // 墨水屏版：专辑封面是彩色图，在黑白墨水屏上会变成一团深灰/黑色块且刷新慢。
-    // 换成浅灰描边占位（中间一个 ♪），让歌曲列表整页保持白底黑字、高对比可读。
-    if (com.cloudy.music.EInk.enabled) {
-        val shape = RoundedCornerShape(corner.dp)
-        androidx.compose.foundation.layout.Box(
-            Modifier.size(size).clip(shape).background(Color(0xFFE9E9E9)).border(1.dp, Color(0xFF8A8A8A), shape),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-            if (size >= 28.dp) {
-                androidx.compose.material3.Text(
-                    "♪", color = Color(0xFF444444),
-                    fontSize = (size.value * 0.38f).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                )
-            }
-        }
-        return
-    }
     val p = LocalCloudyPalette.current
     val norm = url.replace("http://", "https://")
+    // 墨水屏版：算法档位变化时重新从内存缓存加载（EInkCover 会对封面做灰度增强 / 抖动处理）
+    val coverAlgo = if (com.cloudy.music.EInk.enabled) com.cloudy.music.UI.einkCoverAlgo else 0
     // 先用同步缓存初始化，已经加载过的封面在重组 / 共享元素动画里不会先闪一帧空黑框
-    var bmp by remember(norm) { mutableStateOf(cachedCover(url)) }
-    LaunchedEffect(norm) {
+    var bmp by remember(norm, coverAlgo) { mutableStateOf(cachedCover(url)) }
+    LaunchedEffect(norm, coverAlgo) {
         if (norm.isNotBlank() && bmp == null) bmp = CoverCache.load(norm)
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(corner.dp)).background(p.hover)) {

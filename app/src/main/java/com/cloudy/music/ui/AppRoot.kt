@@ -107,7 +107,9 @@ fun exitCarMode() {
 
 @Composable
 fun CloudyApp() {
-    val palette = if (com.cloudy.music.EInk.enabled) com.cloudy.music.EInkPalette else if (UI.dark) DarkPalette else LightPalette
+    val palette = if (com.cloudy.music.EInk.enabled) {
+        if (UI.dark) com.cloudy.music.EInkDarkPalette else com.cloudy.music.EInkPalette
+    } else if (UI.dark) DarkPalette else LightPalette
     val ctx = LocalContext.current
     val view = LocalView.current
     CompositionLocalProvider(LocalCloudyPalette provides palette) {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.cloudy.music.eink"
         minSdk = 23
         targetSdk = 37
-        versionCode = 20
-        versionName = "2.1.27-eink"
+        versionCode = 21
+        versionName = "2.1.28-eink"
     }
 
     buildFeatures {

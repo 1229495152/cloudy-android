@@ -127,16 +127,15 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
     @Composable fun AppearanceSection() {
         section("外观与动效")
         card {
-            if (com.cloudy.music.EInk.enabled) {
-                SettingsRow("墨水屏优化", "固定高对比浅色 · 静态界面 · 不加载专辑封面图片 · 不使用动态背景与液态玻璃") {}
-            } else {
-                SettingsRow("深色模式", "深色 / 浅色") {
-                    Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            ThemeReveal.toggle(themeCenter)
-                        }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Label(if (UI.dark) "开" else "关", 13, FontWeight.SemiBold, p.accent)
-                    }
+            SettingsRow(
+                "深色模式",
+                if (com.cloudy.music.EInk.enabled) "深色 / 浅色（墨水屏专用高对比配色：纯黑底白字 / 纯白底黑字）" else "深色 / 浅色",
+            ) {
+                Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        ThemeReveal.toggle(themeCenter)
+                    }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Label(if (UI.dark) "开" else "关", 13, FontWeight.SemiBold, p.accent)
                 }
             }
             if (LiquidGlass.supported) {
@@ -162,25 +161,27 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     },
                 )
             }
-            DividerLine()
-            SettingsRow("播放页背景", "静态省电；其余 8 种为 Cloudy 同款动态背景") {
-                SegmentedControl(
-                    options = BackdropStyle.entries.map { it.label },
-                    selected = UI.backdrop.ordinal,
-                    onSelect = {
-                        UI.backdrop = BackdropStyle.entries[it]
-                        com.cloudy.music.Prefs.putString("backdrop", UI.backdrop.name)
-                    },
-                    scrollable = true,
-                )
-            }
-            DividerLine()
-            SettingsRow("高刷新率", "当前 ${rate.toInt()}Hz · 最高 ${maxRate.toInt()}Hz · 跟随屏幕最高刷新率") {
-                SwitchBox(checked = UI.highRefresh, onChange = { on ->
-                    UI.highRefresh = on
-                    com.cloudy.music.Prefs.putBool("high_refresh", on)
-                    act?.let { HighRefresh.apply(it, on); rate = HighRefresh.info(it).current }
-                })
+            if (!com.cloudy.music.EInk.enabled) {
+                DividerLine()
+                SettingsRow("播放页背景", "静态省电；其余 8 种为 Cloudy 同款动态背景") {
+                    SegmentedControl(
+                        options = BackdropStyle.entries.map { it.label },
+                        selected = UI.backdrop.ordinal,
+                        onSelect = {
+                            UI.backdrop = BackdropStyle.entries[it]
+                            com.cloudy.music.Prefs.putString("backdrop", UI.backdrop.name)
+                        },
+                        scrollable = true,
+                    )
+                }
+                DividerLine()
+                SettingsRow("高刷新率", "当前 ${rate.toInt()}Hz · 最高 ${maxRate.toInt()}Hz · 跟随屏幕最高刷新率") {
+                    SwitchBox(checked = UI.highRefresh, onChange = { on ->
+                        UI.highRefresh = on
+                        com.cloudy.music.Prefs.putBool("high_refresh", on)
+                        act?.let { HighRefresh.apply(it, on); rate = HighRefresh.info(it).current }
+                    })
+                }
             }
             DividerLine()
             SettingsRow("全面屏沉浸", "车载模式与播放页隐藏状态栏 / 手势小白条") {
@@ -241,6 +242,29 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     com.cloudy.music.Prefs.putFloat("ui_scale_settings", UI.uiScaleSettings)
                 })
             }
+        }
+    }
+
+    @Composable fun EInkSection() {
+        if (!com.cloudy.music.EInk.enabled) return
+        section("墨水屏显示")
+        card {
+            SettingsRow(
+                "封面优化算法",
+                "墨水屏版专用：对比度增强 + Floyd–Steinberg 误差扩散（16 级灰度，误差系数 0.85，抑制高光噪点）；切换后已缓存封面会重新处理",
+            ) {
+                SegmentedControl(
+                    options = listOf("关闭", "灰度增强", "灰度抖动"),
+                    selected = UI.einkCoverAlgo,
+                    onSelect = { i ->
+                        UI.einkCoverAlgo = i.coerceIn(0, 2)
+                        com.cloudy.music.Prefs.putInt("eink_cover_algo", UI.einkCoverAlgo)
+                        CoverCache.evictMemoryOnly()
+                    },
+                )
+            }
+            DividerLine()
+            SettingsRow("提示", "深色 / 浅色模式可在「外观与动效」里切换；墨水屏版默认静态界面，动效、音质、界面大小、缓存清理等设置都可正常使用并保存") {}
         }
     }
 
@@ -329,7 +353,11 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.27 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow(
+                "关于",
+                if (com.cloudy.music.EInk.enabled) "Cloudy 墨水屏版 v2.1.28-eink · 源自 nya-owo/cloudy（AGPL-3.0）"
+                else "Cloudy 安卓版 v2.1.28 · 源自 nya-owo/cloudy（AGPL-3.0）",
+            ) {}
         }
     }
 
@@ -347,6 +375,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         AccountSection(); Spacer(Modifier.height(8.dp))
                         PlaySection(); Spacer(Modifier.height(8.dp))
                         AppearanceSection(); Spacer(Modifier.height(8.dp))
+                        if (com.cloudy.music.EInk.enabled) { EInkSection(); Spacer(Modifier.height(8.dp)) }
                         ScaleSection(); Spacer(Modifier.height(8.dp))
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
@@ -369,6 +398,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 AccountSection(); Spacer(Modifier.height(8.dp))
                 PlaySection(); Spacer(Modifier.height(8.dp))
                 AppearanceSection(); Spacer(Modifier.height(8.dp))
+                if (com.cloudy.music.EInk.enabled) { EInkSection(); Spacer(Modifier.height(8.dp)) }
                 ScaleSection(); Spacer(Modifier.height(8.dp))
                 CarSection(); Spacer(Modifier.height(8.dp))
                 BackgroundSection(); Spacer(Modifier.height(8.dp))
