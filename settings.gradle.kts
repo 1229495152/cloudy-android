@@ -1,4 +1,4 @@
-﻿pluginManagement {
+pluginManagement {
     repositories {
         google()
         mavenCentral()
@@ -15,5 +15,6 @@ dependencyResolutionManagement {
 rootProject.name = "CloudyAndroid"
 include(":app")
 include(":compat")
+include(":eink")
 
 include(":classic")

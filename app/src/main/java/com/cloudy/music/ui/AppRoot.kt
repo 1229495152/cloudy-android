@@ -107,7 +107,7 @@ fun exitCarMode() {
 
 @Composable
 fun CloudyApp() {
-    val palette = if (UI.dark) DarkPalette else LightPalette
+    val palette = if (com.cloudy.music.EInk.enabled) com.cloudy.music.EInkPalette else if (UI.dark) DarkPalette else LightPalette
     val ctx = LocalContext.current
     val view = LocalView.current
     CompositionLocalProvider(LocalCloudyPalette provides palette) {
@@ -171,8 +171,8 @@ fun CloudyApp() {
                     label = "orientationMode",
                 ) { isCar ->
                     if (isCar) {
-                        // 车载模式：超级沉浸（歌单侧栏 + 封面 + 歌词）
-                        CarModeScreen()
+                        // 车载模式：超级沉浸（歌单侧栏 + 封面 + 歌词）；支持单独调节界面大小
+                        ScaledArea(UI.uiScalePlayer) { CarModeScreen() }
                     } else {
                         // 普通界面：竖屏底部导航；横屏左侧导航栏 + 右侧内容（登录/设置/搜索横屏都能用）
                         val landscape = LocalWideLayout.current
@@ -233,10 +233,18 @@ private fun PageHost(modifier: Modifier = Modifier) {
         },
         label = "page",
     ) { tab ->
-        when (tab) {
-            RootTab.HOME -> HomeScreen()
-            RootTab.FM -> FmScreen()
-            RootTab.MINE -> MineScreen()
+        // 分页面界面大小：首页 / 私人FM / 我的 各自独立倍率
+        val pageScale = when (tab) {
+            RootTab.HOME -> UI.uiScaleHome
+            RootTab.FM -> UI.uiScaleFm
+            RootTab.MINE -> UI.uiScaleMine
+        }
+        ScaledArea(pageScale) {
+            when (tab) {
+                RootTab.HOME -> HomeScreen()
+                RootTab.FM -> FmScreen()
+                RootTab.MINE -> MineScreen()
+            }
         }
     }
 }

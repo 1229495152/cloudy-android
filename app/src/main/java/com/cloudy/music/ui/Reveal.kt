@@ -48,12 +48,18 @@ fun ThemeRevealHost(content: @Composable () -> Unit) {
 
     /** 主题切换入口：from 是控件在根坐标里的中心点。 */
     fun toggleTheme(from: Offset) {
-        if (UI.motion == MotionLevel.OFF) { UI.dark = !UI.dark; return }
+        if (com.cloudy.music.EInk.enabled) return // 墨水屏版固定浅色
+        if (UI.motion == MotionLevel.OFF) {
+            UI.dark = !UI.dark
+            com.cloudy.music.Prefs.putBool("dark_mode", UI.dark)
+            return
+        }
         scope.launch {
             shot = layer.toImageBitmap()
             origin = from
             revealDark = !UI.dark
             UI.dark = !UI.dark
+            com.cloudy.music.Prefs.putBool("dark_mode", UI.dark)
             progress.snapTo(0f)
             progress.animateTo(1f, tween(if (UI.motion == MotionLevel.LITE) MotionTokens.REVEAL_FADE else MotionTokens.REVEAL, easing = androidx.compose.animation.core.LinearEasing))
             shot = null

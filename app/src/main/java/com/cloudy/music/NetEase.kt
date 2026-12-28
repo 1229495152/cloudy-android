@@ -165,6 +165,26 @@ object NetEase {
         }
     }
 
+    /**
+     * 每日推荐歌曲（需登录）：按账号口味生成的日推，每天 6:00 更新。
+     * 接口 /api/v3/discovery/recommend/songs 返回 data.dailySongs；未登录返回空列表。
+     * （以前首页与车载「每日推荐」误用了 personalized/newsong 新歌榜接口，已纠正。）
+     */
+    fun dailyRecommendSongs(): List<Track> {
+        if (cookie.isBlank()) return emptyList()
+        val r = eapiPost("/api/v3/discovery/recommend/songs", JSONObject())
+        val j = r.json
+        val code = j.optInt("code", 0)
+        val arr = j.optJSONObject("data")?.optJSONArray("dailySongs") ?: JSONArray()
+        val out = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            runCatching { if (o.has("ar") || o.has("al")) trackFromCloudSearch(o) else trackFromOld(o) }.getOrNull()
+        }
+        android.util.Log.d("CloudyDaily", "code=$code songs=${out.size} msg=" + j.optString("message"))
+        if (code != 200 && out.isEmpty()) throw RuntimeException(j.optString("message").ifBlank { "code $code" })
+        return out
+    }
+
     /** 排行榜列表。 */
     fun toplists(): List<Pair<Long, String>> {
         val j = get("/api/toplist")

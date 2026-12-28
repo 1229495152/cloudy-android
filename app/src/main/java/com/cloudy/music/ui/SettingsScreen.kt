@@ -93,7 +93,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 SegmentedControl(
                     options = com.cloudy.music.QualityLevel.entries.map { it.label },
                     selected = UI.quality.ordinal,
-                    onSelect = { UI.quality = com.cloudy.music.QualityLevel.entries[it] },
+                    onSelect = {
+                        UI.quality = com.cloudy.music.QualityLevel.entries[it]
+                        com.cloudy.music.Prefs.putString("quality", UI.quality.name)
+                    },
                     scrollable = true,
                 )
             }
@@ -108,6 +111,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                             com.cloudy.music.DeskLyric.start(ctx); UI.desktopLyric = true
                         }
                     } else { com.cloudy.music.DeskLyric.stop(ctx); UI.desktopLyric = false }
+                    com.cloudy.music.Prefs.putBool("desktop_lyric", UI.desktopLyric)
                 })
             }
             DividerLine()
@@ -123,12 +127,16 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
     @Composable fun AppearanceSection() {
         section("外观与动效")
         card {
-            SettingsRow("深色模式", "深色 / 浅色") {
-                Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        ThemeReveal.toggle(themeCenter)
-                    }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Label(if (UI.dark) "开" else "关", 13, FontWeight.SemiBold, p.accent)
+            if (com.cloudy.music.EInk.enabled) {
+                SettingsRow("墨水屏优化", "固定高对比浅色 · 静态界面 · 不加载专辑封面图片 · 不使用动态背景与液态玻璃") {}
+            } else {
+                SettingsRow("深色模式", "深色 / 浅色") {
+                    Row(Modifier.onGloballyPositioned { themeCenter = it.boundsInRoot().center }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            ThemeReveal.toggle(themeCenter)
+                        }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Label(if (UI.dark) "开" else "关", 13, FontWeight.SemiBold, p.accent)
+                    }
                 }
             }
             if (LiquidGlass.supported) {
@@ -148,7 +156,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 SegmentedControl(
                     options = listOf("关", "精简", "完整"),
                     selected = UI.motion.ordinal,
-                    onSelect = { UI.motion = MotionLevel.entries[it] },
+                    onSelect = {
+                        UI.motion = MotionLevel.entries[it]
+                        com.cloudy.music.Prefs.putString("motion", UI.motion.name)
+                    },
                 )
             }
             DividerLine()
@@ -156,7 +167,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 SegmentedControl(
                     options = BackdropStyle.entries.map { it.label },
                     selected = UI.backdrop.ordinal,
-                    onSelect = { UI.backdrop = BackdropStyle.entries[it] },
+                    onSelect = {
+                        UI.backdrop = BackdropStyle.entries[it]
+                        com.cloudy.music.Prefs.putString("backdrop", UI.backdrop.name)
+                    },
                     scrollable = true,
                 )
             }
@@ -173,6 +187,58 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 SwitchBox(checked = UI.immersive, onChange = { on ->
                     UI.immersive = on
                     com.cloudy.music.Prefs.putBool("immersive", on)
+                })
+            }
+        }
+    }
+
+    @Composable fun ScaleSection() {
+        val globalOptions = listOf("85%", "100%", "115%", "130%", "150%")
+        val globalValues = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
+        val pageOptions = listOf("标准", "大", "特大", "超大")
+        val pageValues = listOf(1f, 1.15f, 1.32f, 1.5f)
+        fun idx(v: Float, vals: List<Float>): Int = vals.indices.minByOrNull { kotlin.math.abs(vals[it] - v) } ?: 1
+        section("界面大小")
+        card {
+            SettingsRow("整体缩放", "所有界面一起缩放；低密度车机屏（如 1280×720）还会在基础层自动放大") {
+                SegmentedControl(globalOptions, idx(UI.uiScale, globalValues), onSelect = { i ->
+                    UI.uiScale = globalValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale", UI.uiScale)
+                }, scrollable = true)
+            }
+            DividerLine()
+            SettingsRow("首页", "只调首页（搜索栏 / 台历卡片 / 歌曲列表）") {
+                SegmentedControl(pageOptions, idx(UI.uiScaleHome, pageValues), onSelect = { i ->
+                    UI.uiScaleHome = pageValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale_home", UI.uiScaleHome)
+                })
+            }
+            DividerLine()
+            SettingsRow("私人 FM", "只调私人 FM 页面") {
+                SegmentedControl(pageOptions, idx(UI.uiScaleFm, pageValues), onSelect = { i ->
+                    UI.uiScaleFm = pageValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale_fm", UI.uiScaleFm)
+                })
+            }
+            DividerLine()
+            SettingsRow("我的 / 歌单", "只调「我的」与歌单详情页") {
+                SegmentedControl(pageOptions, idx(UI.uiScaleMine, pageValues), onSelect = { i ->
+                    UI.uiScaleMine = pageValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale_mine", UI.uiScaleMine)
+                })
+            }
+            DividerLine()
+            SettingsRow("播放页 / 车载", "只调竖屏正在播放页、横屏完整播放页与车载模式") {
+                SegmentedControl(pageOptions, idx(UI.uiScalePlayer, pageValues), onSelect = { i ->
+                    UI.uiScalePlayer = pageValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale_player", UI.uiScalePlayer)
+                })
+            }
+            DividerLine()
+            SettingsRow("设置页", "只调设置页（这里改完立即生效，可实时预览）") {
+                SegmentedControl(pageOptions, idx(UI.uiScaleSettings, pageValues), onSelect = { i ->
+                    UI.uiScaleSettings = pageValues[i]
+                    com.cloudy.music.Prefs.putFloat("ui_scale_settings", UI.uiScaleSettings)
                 })
             }
         }
@@ -263,7 +329,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow("特别鸣谢", "B站用户 亚星纤维") {}
             DividerLine()
-            SettingsRow("关于", "Cloudy 安卓版 v2.1.25 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
+            SettingsRow("关于", "Cloudy 安卓版 v2.1.26 · 源自 nya-owo/cloudy（AGPL-3.0）") {}
         }
     }
 
@@ -281,6 +347,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         AccountSection(); Spacer(Modifier.height(8.dp))
                         PlaySection(); Spacer(Modifier.height(8.dp))
                         AppearanceSection(); Spacer(Modifier.height(8.dp))
+                        ScaleSection(); Spacer(Modifier.height(8.dp))
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         CarSection(); Spacer(Modifier.height(8.dp))
@@ -302,6 +369,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 AccountSection(); Spacer(Modifier.height(8.dp))
                 PlaySection(); Spacer(Modifier.height(8.dp))
                 AppearanceSection(); Spacer(Modifier.height(8.dp))
+                ScaleSection(); Spacer(Modifier.height(8.dp))
                 CarSection(); Spacer(Modifier.height(8.dp))
                 BackgroundSection(); Spacer(Modifier.height(8.dp))
                 CacheSection(); Spacer(Modifier.height(8.dp))

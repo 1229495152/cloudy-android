@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloudy.music.Account
 import com.cloudy.music.Corners
 import com.cloudy.music.LocalCloudyPalette
 import com.cloudy.music.MotionTokens
@@ -40,7 +41,7 @@ import kotlinx.coroutines.withContext
 data class DeckPage(val title: String, val subtitle: String, val loader: suspend () -> List<Track>)
 
 private val deckPages = listOf(
-    DeckPage("每日推荐", "今天的新歌", { NetEase.newsong(20) }),
+    DeckPage("每日推荐", "根据你的口味生成", { NetEase.dailyRecommendSongs().take(50) }),
     DeckPage("新歌榜", "每天更新", { NetEase.playlist(3779629L).second.take(30) }),
     DeckPage("热歌榜", "每天更新", { NetEase.playlist(3778678L).second.take(30) }),
     DeckPage("飙升榜", "刚刚更新", { NetEase.playlist(19723756L).second.take(30) }),
@@ -61,7 +62,11 @@ fun HomeScreen() {
     var loading by remember { mutableStateOf<Int?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(front) {
+    // 登录 / 切换账号后清掉已缓存的日推（第 0 页），重新按新账号拉取
+    LaunchedEffect(Account.profile?.uid) {
+        pages = pages - 0
+    }
+    LaunchedEffect(front, Account.profile?.uid) {
         if (pages[front] == null) {
             loading = front
             loadError = null
@@ -248,6 +253,11 @@ private fun DeckCard(
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
         else if (loadError != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Label("加载失败：$loadError", 12, color = p.muted)
+        } else if (tracks.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val msg = if (page.title == "每日推荐" && NetEase.cookie.isBlank()) "登录后查看专属每日推荐" else "暂时没有内容"
+                Label(msg, 13, color = p.muted)
+            }
         } else LazyColumn(Modifier.fillMaxSize()) {
             items(tracks.size) { i ->
                 val t = tracks[i]

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -18,11 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cloudy.music.LocalCloudyPalette
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +173,23 @@ fun cachedCover(url: String): ImageBitmap? = CoverCache.cached(url)
 
 @Composable
 fun CoverImage(url: String, size: Dp, corner: Int = 14) {
+    // 墨水屏版：专辑封面是彩色图，在黑白墨水屏上会变成一团深灰/黑色块且刷新慢。
+    // 换成浅灰描边占位（中间一个 ♪），让歌曲列表整页保持白底黑字、高对比可读。
+    if (com.cloudy.music.EInk.enabled) {
+        val shape = RoundedCornerShape(corner.dp)
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(size).clip(shape).background(Color(0xFFE9E9E9)).border(1.dp, Color(0xFF8A8A8A), shape),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            if (size >= 28.dp) {
+                androidx.compose.material3.Text(
+                    "♪", color = Color(0xFF444444),
+                    fontSize = (size.value * 0.38f).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+            }
+        }
+        return
+    }
     val p = LocalCloudyPalette.current
     val norm = url.replace("http://", "https://")
     // 先用同步缓存初始化，已经加载过的封面在重组 / 共享元素动画里不会先闪一帧空黑框

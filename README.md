@@ -1,4 +1,4 @@
-﻿# Cloudy 安卓版（CloudyAndroid）
+# Cloudy 安卓版（CloudyAndroid）
 
 > **你的下一个网易云，何必是网易云。**
 >
@@ -10,11 +10,17 @@
 
 ---
 
-## 最新更新：v2.1.25
+## 最新更新：v2.1.26
 
 > **特别鸣谢：B站用户 亚星纤维**
 
-- **移除液态玻璃律动，恢复干净的静态液态玻璃**：迷你播放器与竖屏详情页封面的液态玻璃不再有随音律起伏/流动的波形或光带，恢复为半透明白霜玻璃体 + 左上柔光 + AGSL 镜面边缘光/折射内晕/轻微色散；删除律动相关驱动循环、波形与羽化着色器代码（播放时不再逐帧重绘，更省电）；设置里移除「律动档位」；「高级液态玻璃」开关与竖屏封面静态玻璃边框保留。
+- **修复「每日推荐」显示成新歌榜**：首页与车载「每日推荐」改用 `/api/v3/discovery/recommend/songs`（`NetEase.dailyRecommendSongs()`）的个性化日推；未登录提示登录，登录 / 切号自动重拉。
+- **墨水屏单独立项：全新「墨水屏版」（独立模块 `eink`，包名 `com.cloudy.music.eink`）**：高对比浅色配色（纯白底 / 纯黑字 / 深灰次级字 / 实黑描边）；不加载专辑封面图片（浅灰占位块 + ♪）；固定静态界面、静态背景、关高刷新 / 沉浸、不启用液态玻璃；设置深色模式替换为「墨水屏优化」说明。
+- **修复设置退出后失效**：深色模式 / 动效 / 播放页背景 / 音质 / 桌面歌词全部持久化到 Prefs 并在启动时恢复。
+- **修复非全面屏底部导航重叠**：Root 统一 `navigationBarsPadding()`。
+- **车机 1280×720 等低密度屏自动放大**（横屏高度 ≥420dp 且 density ≤1.5：`maxHeight / 420dp`，1–2 倍）；设置新增「界面大小」：整体缩放 85%–150% + 首页 / 私人 FM / 我的 / 播放页·车载 / 设置页分页面细调（标准 / 大 / 特大 / 超大），全部持久化。
+- **车载 / 横屏完整播放页边距**：退出按钮与舞台上下内边距加大；关闭沉浸模式时加状态栏避让，控件不再贴边。
+- v2.1.25：**移除液态玻璃律动，恢复干净的静态液态玻璃**：迷你播放器与竖屏详情页封面的液态玻璃不再有随音律起伏/流动的波形或光带，恢复为半透明白霜玻璃体 + 左上柔光 + AGSL 镜面边缘光/折射内晕/轻微色散；删除律动相关驱动循环、波形与羽化着色器代码（播放时不再逐帧重绘，更省电）；设置里移除「律动档位」；「高级液态玻璃」开关与竖屏封面静态玻璃边框保留。
 - v2.1.24：**车载模式切歌 = 兼容版同款过渡**：不走果冻入仓动画，直接按兼容版方式切换（`CarStage` 交叉淡入淡出 + 横向滑入 + 缩放，歌词淡入上滑）。
 - **歌单详情页改为从顶部向下拉出**（420ms + 淡入，退出向上收回）；**迷你播放器提升为 Root 全局唯一实例**，普通页面与歌单页共用同一个，打开/关闭歌单页时平滑移动位置与宽度（竖屏 58dp 上下、横屏 84dp 左右，440ms）。
 - **律动只保留一层**：律动可见时不再绘制任何静态边缘光/描边，玻璃体改用 AGSL 把外缘 3.2dp 羽化到透明，没有硬轮廓；唯一清晰的边是随音律流动的水波（迷你播放器上边缘中间一段 / 竖屏封面四周整圈）；暂停或档位关闭恢复静态玻璃。
@@ -39,7 +45,7 @@
 - **歌词放大**：车载 / 横屏完整播放页当前行 26→34sp（邻近 17→21、远端 13→15）；竖屏播放页 22→26sp（邻近 14→16、远端 11→12）。
 - **匿名取流兜底**：web 匿名接口被风控（-462）时退回 EAPI 协议取流，未登录也能播放非 VIP 歌曲。
 - v2.1.15：横屏 / 车载布局重做、媒体键 / MediaSession、超宽车机屏幕（1920×720）缩放、车载「我喜欢的音乐」排序修复、**主力版专属**点歌「果冻入仓」动画。
-- 完整说明：[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)（历史：[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
+- 完整说明：[`docs/UPDATE-2.1.26.md`](docs/UPDATE-2.1.26.md)（历史：[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)、[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
 
 ---
 
@@ -114,17 +120,18 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 - **跨 ROM 适配**：设置里给出小米 / OPPO / vivo / 荣耀·华为等 ROM 的后台保活路径与快捷入口。
 - **体积小**：R8 精简后的 release 包约 26MB。
 
-## 三个安装包，一次给全（源码 + APK）
+## 四个安装包，一次给全（源码 + APK）
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.25.apk`](dist/cloudy-android12-v2.1.25.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.25.apk`](dist/cloudy-compat-android6-11-v2.1.25.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.26.apk`](dist/cloudy-android12-v2.1.26.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.26.apk`](dist/cloudy-compat-android6-11-v2.1.26.apk) |
+| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.26-eink.apk`](dist/cloudy-eink-v2.1.26-eink.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.25.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.26.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）

@@ -153,7 +153,7 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
                 runCatching {
                     when {
                         list.id == CAR_FM_LIST_ID -> NetEase.fmSongs(fmApi)
-                        list.id == -3L -> NetEase.newsong(50)
+                        list.id == -3L -> NetEase.dailyRecommendSongs()
                         list.kind == 5 -> {
                             // 「我喜欢的音乐」：走账号歌单本身（specialType=5）的曲目列表，
                             // 顺序与网易云歌单一致；旧的 likedIds + song/detail 接口不保证按收藏时间排序。
@@ -203,7 +203,12 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
     // 正在播放的正是当前模式的FM/心动队列时，面板直接显示 Player 里不断补货的实时队列
     val liveFm = Player.fmApi == fmMode.api && Player.queue.isNotEmpty()
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF08080A))) {
+    // 关闭「全面屏沉浸」时状态栏会出现：给顶部让出状态栏高度，避免退出按钮 / 顶部控件贴着状态栏；
+    // 底部导航栏的安全区已由 Root 的 navigationBarsPadding 统一处理。
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF08080A))
+            .then(if (UI.immersive) Modifier else Modifier.statusBarsPadding())
+    ) {
         Backdrop(UI.backdrop, tint, Player.playing)
 
         Row(Modifier.fillMaxSize()) {
@@ -241,7 +246,7 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
         // 退出车载模式：左上角悬浮按钮（返回键同样可退出），盖在歌单条上方
         IconButton(
             onClick = onExit,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 10.dp),
         ) {
             Icon(Icons.Rounded.Close, exitLabel, tint = Color.White.copy(alpha = 0.75f))
         }
@@ -315,7 +320,7 @@ private fun CarStage(
                 }
             }
             Row(
-                Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp, bottom = 10.dp, start = 8.dp, end = 18.dp),
+                Modifier.weight(1f).fillMaxHeight().padding(top = 16.dp, bottom = 18.dp, start = 8.dp, end = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val coverModifier = remember { Modifier.weight(0.45f).fillMaxHeight() }

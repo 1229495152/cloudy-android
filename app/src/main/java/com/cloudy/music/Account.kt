@@ -23,6 +23,8 @@ object Prefs {
     fun putBool(key: String, value: Boolean) { sp?.edit()?.putBoolean(key, value)?.apply() }
     fun getInt(key: String, def: Int = 0): Int = sp?.getInt(key, def) ?: def
     fun putInt(key: String, value: Int) { sp?.edit()?.putInt(key, value)?.apply() }
+    fun getFloat(key: String, def: Float = 0f): Float = sp?.getFloat(key, def) ?: def
+    fun putFloat(key: String, value: Float) { sp?.edit()?.putFloat(key, value)?.apply() }
 
     fun getStringList(key: String): List<String> =
         getString(key).split("\u0001").filter { it.isNotBlank() }

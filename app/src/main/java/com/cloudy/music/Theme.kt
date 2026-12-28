@@ -56,6 +56,26 @@ val LightPalette = CloudyPalette(
     cardShade = Color(0x29000000),
 )
 
+/**
+ * 墨水屏 / 高对比浅色调色板（eink 模块专用）：纯白底、纯黑主文字、深灰次级文字，
+ * 边框用更实的黑色降低依赖灰度层次；强调色也用黑色，避免彩色在黑白屏上变成一团深灰。
+ */
+val EInkPalette = CloudyPalette(
+    dark = false,
+    bg = Color(0xFFFFFFFF),
+    sidebar = Color(0xFFEDEDED),
+    text = Color(0xFF000000),
+    muted = Color(0xFF2E2E2E),
+    faint = Color(0xFF5A5A5A),
+    hairline = Color(0xB0000000),
+    hover = Color(0xFFE6E6E6),
+    press = Color(0xFFD4D4D4),
+    accent = Color(0xFF111111),
+    onAccent = Color(0xFFFFFFFF),
+    pane = Color(0xFFF3F3F3),
+    cardShade = Color(0x14000000),
+)
+
 val LocalCloudyPalette = staticCompositionLocalOf { DarkPalette }
 
 /** Cloudy 的圆角规则：8 小件 · 14 卡片/行/封面 · 20 面板 · 26 最大（对话框/设置）· 999 胶囊 */

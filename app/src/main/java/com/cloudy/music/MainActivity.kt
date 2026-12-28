@@ -23,8 +23,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
@@ -71,6 +73,8 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
+        // 设置持久化：退出 / 重启后恢复上次的外观、动效、音质、背景、界面缩放等所有选项
+        UI.dark = Prefs.getBool("dark_mode", true)
         UI.showHotComments = Prefs.getBool("show_comments", true)
         UI.carPlaylistIds = Prefs.getString("car_playlist_ids")
             .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
@@ -79,6 +83,28 @@ class MainActivity : ComponentActivity() {
         UI.immersive = Prefs.getBool("immersive", true)
         UI.landscapeAutoCar = Prefs.getBool("landscape_auto_car", false)
         UI.liquidGlass = Prefs.getBool("liquid_glass_advanced", true)
+        UI.motion = runCatching { MotionLevel.valueOf(Prefs.getString("motion", MotionLevel.FULL.name)) }.getOrDefault(MotionLevel.FULL)
+        UI.backdrop = runCatching { BackdropStyle.valueOf(Prefs.getString("backdrop", BackdropStyle.SILK.name)) }.getOrDefault(BackdropStyle.SILK)
+        UI.quality = runCatching { QualityLevel.valueOf(Prefs.getString("quality", QualityLevel.EXHIGH.name)) }.getOrDefault(QualityLevel.EXHIGH)
+        UI.uiScale = Prefs.getFloat("ui_scale", 1f).coerceIn(0.7f, 2f)
+        UI.uiScaleHome = Prefs.getFloat("ui_scale_home", 1f).coerceIn(0.7f, 2f)
+        UI.uiScaleFm = Prefs.getFloat("ui_scale_fm", 1f).coerceIn(0.7f, 2f)
+        UI.uiScaleMine = Prefs.getFloat("ui_scale_mine", 1f).coerceIn(0.7f, 2f)
+        UI.uiScalePlayer = Prefs.getFloat("ui_scale_player", 1f).coerceIn(0.7f, 2f)
+        UI.uiScaleSettings = Prefs.getFloat("ui_scale_settings", 1f).coerceIn(0.7f, 2f)
+        UI.desktopLyric = Prefs.getBool("desktop_lyric", false)
+        if (UI.desktopLyric) {
+            runCatching { if (DeskLyric.canDraw(this)) DeskLyric.start(this) else UI.desktopLyric = false }
+        }
+        // 墨水屏版：独立优化——固定高对比浅色、静态界面、不启用液态玻璃与高刷新
+        if (EInk.enabled) {
+            UI.dark = false
+            UI.motion = MotionLevel.OFF
+            UI.backdrop = BackdropStyle.STATIC
+            UI.highRefresh = false
+            UI.immersive = false
+            UI.liquidGlass = false
+        }
         enableEdgeToEdge()
         setContent { Root() }
         HighRefresh.apply(this, UI.highRefresh)
@@ -114,13 +140,20 @@ private fun Root() {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
-        // 超宽低密度车机（如 1920×720、density=1.0 → 720dp 高）整体放大界面：
-        // 统一到约 400dp 高的设计空间，文字/按钮/封面不再显得很小。手机与常规平板不触发。
+        // 低密度 / 超宽车机的自动界面放大：
+        //  · 超宽低密度车机（如 1920×720、density=1.0 → 720dp 高）：统一到约 400dp 高的设计空间；
+        //  · 常规 16:9 低密度车机（如 Android 7.1.2 1280×720、density=1.0 → 720dp 高）：按 ~420dp 高放大；
+        // 手机（横屏约 360dp 高）不触发；再乘用户设置的「整体缩放」。
         val aspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 1f
-        val uiScale = if (landscape && aspect >= 2.4f && maxHeight >= 420.dp) {
-            (maxHeight.value / 400f).coerceAtMost(2.4f)
-        } else 1f
         val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+        val autoUiScale = when {
+            landscape && aspect >= 2.4f && maxHeight >= 420.dp -> (maxHeight.value / 400f).coerceAtMost(2.4f)
+            landscape && maxHeight >= 420.dp && baseDensity.density <= 1.5f -> (maxHeight.value / 420f).coerceIn(1f, 2.0f)
+            else -> 1f
+        }
+        val uiScale = autoUiScale * UI.uiScale.coerceIn(0.7f, 2f)
+        val rootBg = if (com.cloudy.music.EInk.enabled) com.cloudy.music.EInkPalette.bg
+            else if (UI.dark) com.cloudy.music.DarkPalette.bg else com.cloudy.music.LightPalette.bg
 
         CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides
@@ -202,7 +235,7 @@ private fun Root() {
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = CloudySans),
             ) {
             Box(
-                Modifier.fillMaxSize().graphicsLayer {
+                Modifier.fillMaxSize().background(rootBg).navigationBarsPadding().graphicsLayer {
                     val f = orientAnim.value
                     val e = 1f - f
                     val rot = if (landscape) 4.5f else -4.5f
@@ -230,7 +263,11 @@ private fun Root() {
                 exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
                 else slideOutVertically(tween(MotionTokens.LEAVE, easing = MotionTokens.ease)) { -it } + fadeOut(tween(MotionTokens.LEAVE)),
             ) {
-                lastPlaylistRef.value?.let { pRef -> PlaylistScreen(pRef, onClose = { UI.playlistOpen = null }) }
+                lastPlaylistRef.value?.let { pRef ->
+                    com.cloudy.music.ui.ScaledArea(UI.uiScaleMine) {
+                        PlaylistScreen(pRef, onClose = { UI.playlistOpen = null })
+                    }
+                }
             }
 
             // 全局唯一的迷你播放器：普通页面与歌单详情页共用同一个实例（不是重建一个新的），
@@ -265,16 +302,18 @@ private fun Root() {
                 exit = if (UI.motion == MotionLevel.OFF || landscape) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(180, easing = MotionTokens.ease)),
             ) {
-                NowPlayingScreen(
-                    closing = npClosing,
-                    skipIntro = false,
-                    onClose = { if (!npClosing) npClosing = true },
-                    onClosed = {
-                        npClosing = false
-                        UI.nowPlayingOpen = false
-                        UI.commentsOpen = false
-                    },
-                )
+                com.cloudy.music.ui.ScaledArea(UI.uiScalePlayer) {
+                    NowPlayingScreen(
+                        closing = npClosing,
+                        skipIntro = false,
+                        onClose = { if (!npClosing) npClosing = true },
+                        onClosed = {
+                            npClosing = false
+                            UI.nowPlayingOpen = false
+                            UI.commentsOpen = false
+                        },
+                    )
+                }
             }
 
             // 设置二级页（从「我的」右上角齿轮进入）
@@ -284,7 +323,11 @@ private fun Root() {
                 else fadeIn(tween(MotionTokens.PANE, easing = MotionTokens.ease)),
                 exit = if (UI.motion == MotionLevel.OFF) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(MotionTokens.LEAVE)),
-            ) { SettingsScreen(onBack = { UI.settingsOpen = false }) }
+            ) {
+                com.cloudy.music.ui.ScaledArea(UI.uiScaleSettings) {
+                    SettingsScreen(onBack = { UI.settingsOpen = false })
+                }
+            }
 
             // 全部评论二级页（最热/最新评论、点赞、登录后发评论）
             AnimatedVisibility(
