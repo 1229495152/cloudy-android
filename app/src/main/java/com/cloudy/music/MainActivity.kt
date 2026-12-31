@@ -14,6 +14,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -185,6 +186,10 @@ private fun Root() {
                     UI.carPlaylistPickerOpen = false
                     UI.playlistOpen = null
                     UI.searchOpen = false
+                    UI.albumOpen = null
+                    UI.artistAlbumOpen = null
+                    UI.artistOpen = null
+                    UI.flight = null
                 }
             }
             // 横竖屏切换：短暂停掉动态背景刷新，把 GPU 留给过渡
@@ -195,11 +200,14 @@ private fun Root() {
             }
 
             // 返回键：车载模式优先退出；其余页面在横屏/竖屏下都能正常返回
-            val canBack = UI.carMode || UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen ||
-                UI.nowPlayingOpen || UI.playlistOpen != null || UI.loginDialogOpen || UI.donateOpen ||
-                UI.searchOpen || UI.tab != RootTab.HOME
+            val canBack = UI.artistAlbumOpen != null || UI.artistOpen != null || UI.albumOpen != null || UI.carMode ||
+                UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen ||
+                UI.playlistOpen != null || UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
             BackHandler(enabled = canBack) {
                 when {
+                    UI.artistAlbumOpen != null -> UI.artistAlbumOpen = null
+                    UI.artistOpen != null -> { UI.artistOpen = null; UI.artistAlbumOpen = null }
+                    UI.albumOpen != null -> closeAlbumWithFlight()
                     UI.carMode -> {
                         UI.carAutoEntered = false
                         UI.carMode = false
@@ -268,10 +276,102 @@ private fun Root() {
                 }
             }
 
+            // 专辑详情页 / 歌手主页：在普通页面与歌单页之上、共享迷你播放器之下。
+            // 播放页点封面 / 歌手时先收起播放页再打开这里；迷你播放器保持可见、可继续点开播放页。
+            // 专辑详情页：进入 / 退出都有丝滑过渡（竖屏从下方滑入 + 淡入 + 轻微放大；横屏从右侧滑入），退出反向收回。
+            val albumRef = UI.albumOpen
+            val lastAlbumRef = remember { mutableStateOf<AlbumRef?>(null) }
+            if (albumRef != null) lastAlbumRef.value = albumRef
+            val albumFlight = UI.flight != null
+            AnimatedVisibility(
+                visible = albumRef != null,
+                modifier = Modifier.fillMaxSize(),
+                // 共享封面飞行时：页面本体直接垫在正在播放页下方（正在播放页淡出、封面从原位置飞到专辑头部），
+                // 内容等封面落位后再错峰浮现；没有飞行（如从歌手页专辑分页进入）时走滑入 + 淡入 + 轻微放大。
+                enter = if (UI.motion == MotionLevel.OFF || albumFlight) EnterTransition.None
+                else (if (landscape) slideInHorizontally(tween(460, easing = MotionTokens.ease)) { it / 4 }
+                    else slideInVertically(tween(460, easing = MotionTokens.ease)) { it / 5 }) +
+                    fadeIn(tween(300, easing = MotionTokens.ease)) +
+                    scaleIn(spring(dampingRatio = 0.82f, stiffness = 320f), initialScale = 0.93f),
+                exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
+                else if (albumFlight) fadeOut(tween(260, easing = MotionTokens.ease))
+                else (if (landscape) slideOutHorizontally(tween(340, easing = MotionTokens.ease)) { it / 5 }
+                    else slideOutVertically(tween(340, easing = MotionTokens.ease)) { it / 6 }) +
+                    fadeOut(tween(260, easing = MotionTokens.ease)) +
+                    scaleOut(tween(340, easing = MotionTokens.ease), targetScale = 0.97f),
+            ) {
+                lastAlbumRef.value?.let { ref ->
+                    com.cloudy.music.ui.ScaledArea(UI.uiScaleMine) {
+                        com.cloudy.music.ui.AlbumScreen(
+                            ref = ref,
+                            onClose = { closeAlbumWithFlight() },
+                            onOpenArtist = { id, name -> if (id > 0L) { UI.flight = null; UI.artistOpen = ArtistRef(id, name) } },
+                        )
+                    }
+                }
+            }
+            // 歌手主页：从右侧推入（专辑页之上叠加），退出向右滑出 + 淡出，露出下面的专辑页 / 原页面。
+            val artistRef = UI.artistOpen
+            val lastArtistRef = remember { mutableStateOf<ArtistRef?>(null) }
+            if (artistRef != null) lastArtistRef.value = artistRef
+            AnimatedVisibility(
+                visible = artistRef != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = if (UI.motion == MotionLevel.OFF) EnterTransition.None
+                else slideInHorizontally(tween(480, easing = MotionTokens.ease)) { it / 3 } +
+                    fadeIn(tween(260, easing = MotionTokens.ease)) +
+                    scaleIn(spring(dampingRatio = 0.80f, stiffness = 300f), initialScale = 0.92f),
+                exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
+                else slideOutHorizontally(tween(340, easing = MotionTokens.ease)) { it / 4 } +
+                    fadeOut(tween(240, easing = MotionTokens.ease)) +
+                    scaleOut(tween(340, easing = MotionTokens.ease), targetScale = 0.96f),
+            ) {
+                lastArtistRef.value?.let { ref ->
+                    com.cloudy.music.ui.ScaledArea(UI.uiScaleMine) {
+                        com.cloudy.music.ui.ArtistScreen(
+                            ref = ref,
+                            onClose = { UI.artistOpen = null; UI.artistAlbumOpen = null },
+                            onOpenAlbum = { albumRef -> UI.artistAlbumOpen = albumRef },
+                        )
+                    }
+                }
+            }
+            // 歌手页 → 专辑分页点开的专辑详情：叠在歌手页之上，返回时回到歌手页
+            val artistAlbumRef = UI.artistAlbumOpen
+            val lastArtistAlbumRef = remember { mutableStateOf<AlbumRef?>(null) }
+            if (artistAlbumRef != null) lastArtistAlbumRef.value = artistAlbumRef
+            AnimatedVisibility(
+                visible = artistAlbumRef != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = if (UI.motion == MotionLevel.OFF) EnterTransition.None
+                else slideInHorizontally(tween(460, easing = MotionTokens.ease)) { it / 3 } +
+                    fadeIn(tween(280, easing = MotionTokens.ease)) +
+                    scaleIn(spring(dampingRatio = 0.82f, stiffness = 320f), initialScale = 0.93f),
+                exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None
+                else slideOutHorizontally(tween(340, easing = MotionTokens.ease)) { it / 4 } +
+                    fadeOut(tween(240, easing = MotionTokens.ease)) +
+                    scaleOut(tween(340, easing = MotionTokens.ease), targetScale = 0.96f),
+            ) {
+                lastArtistAlbumRef.value?.let { ref ->
+                    com.cloudy.music.ui.ScaledArea(UI.uiScaleMine) {
+                        com.cloudy.music.ui.AlbumScreen(
+                            ref = ref,
+                            onClose = { UI.artistAlbumOpen = null },
+                            onOpenArtist = { id, name ->
+                                if (id > 0L && id != lastArtistRef.value?.id) {
+                                    UI.artistAlbumOpen = null
+                                    UI.artistOpen = ArtistRef(id, name)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
             // 全局唯一的迷你播放器：普通页面与歌单详情页共用同一个实例（不是重建一个新的），
             // 打开 / 关闭歌单页时位置、宽度平滑过渡到详情页 / 普通页面的目标位置。
             val wideLayout = landscape
-            val playlistShowing = UI.playlistOpen != null && overlay
+            val playlistShowing = overlay && (UI.playlistOpen != null || UI.albumOpen != null || UI.artistOpen != null)
             val miniBottom by animateDpAsState(
                 targetValue = if (!wideLayout && !playlistShowing) 58.dp else 0.dp,
                 animationSpec = if (UI.motion == MotionLevel.OFF) snap() else tween(440, easing = MotionTokens.ease),
@@ -298,7 +398,7 @@ private fun Root() {
                 visible = UI.nowPlayingOpen && overlay,
                 enter = androidx.compose.animation.EnterTransition.None,
                 exit = if (UI.motion == MotionLevel.OFF || landscape) androidx.compose.animation.ExitTransition.None
-                else fadeOut(tween(180, easing = MotionTokens.ease)),
+                else fadeOut(tween(240, easing = MotionTokens.ease)) + scaleOut(tween(240, easing = MotionTokens.ease), targetScale = 0.96f),
             ) {
                 com.cloudy.music.ui.ScaledArea(UI.uiScalePlayer) {
                     NowPlayingScreen(
@@ -357,6 +457,14 @@ private fun Root() {
 
             // 主力版专属：点新歌时液态玻璃小方块以果冻质感弹出、飞入迷你播放器后再切歌（车载模式不播）
             JellyHost()
+
+            // 共享封面飞行层（最顶层）：NowPlaying/车载大封面 → 专辑页头部封面；关闭专辑时 → 迷你播放器封面
+            UI.flight?.let { flight ->
+                com.cloudy.music.ui.CoverFlightOverlay(
+                    flight = flight,
+                    onDone = { if (UI.flight?.token == flight.token) UI.flight = null },
+                )
+            }
             }
             }
         }

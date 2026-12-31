@@ -10,10 +10,18 @@
 
 ---
 
-## 最新更新：v2.1.28
+## 最新更新：v2.1.30
 
 > **特别鸣谢：B站用户 亚星纤维**
 
+- **播放页右上角「⋯」液态玻璃小气泡**：弹性弹出/收回动画；集成 播放页背景（静态/烟雾/丝绸/光斑/极光/星空/深海/波纹/月夜，切换为约 480ms 淡入淡出）、音质（标准→超清母带）、网易云热评开关；兼容版深色渐变玻璃，墨水屏实色高对比。
+- **果冻胶囊分段控件**：SegmentedControl 重写为单滑块，位置/宽度/高度用不同阻尼 spring 滑动，途中拉伸挤压、到达过冲回弹；小窗背景/音质、设置页全部分段、歌手页分页通用。
+- **专辑详情页 / 歌手主页 + 共享元素转场**：点封面进专辑（封面从播放页飞到专辑头部，落位后标题/艺人/按钮/简介/曲目错峰上浮淡入；关闭时封面飞回迷你播放器）；点歌手进主页（页面推出回弹、头像弹性 pop 回正、资料/按钮/分页依次浮现）；横屏左右分栏（左资料竖向稳定排版、右内容整块高度滚动），长文字不再挤来挤去。
+- **歌手页三分页**：热门 50 首 / 全部歌曲（/api/v1/artist/songs，每页 100 首可加载更多，显示实际总数）/ 专辑（/api/artist/albums/{id} 网格，点进专辑详情，返回回原分页）；分页切换带方向性滑入滑出 + 缩放淡入淡出。
+- **中英文双语歌词**：解析 	lyric 按时间戳对齐；竖屏 5 行原文 26/16/12sp + 翻译；横屏/车载 5 行 32/20/14sp + 翻译；无翻译自动只显示原文。
+- **竖屏热评开关动画 + 歌词区联动**：开启热评展开+淡入+上滑入场，关闭收缩+淡出+下滑退场（保留真实卡片完成退场）；热评关后歌词区由约 30% 屏高平滑扩充到约 46%，双语 5 行更舒展。
+- **图片缓存升级**：ArtworkKind 分 SONG / ARTIST / ALBUM 独立磁盘 LRU（头像 covers/artists 64MB/500 张、专辑 covers/albums 120MB/1000 张），头像与专辑封面另进 24MB 置顶内存不被歌曲封面挤掉；新增 ArtistCache 缓存歌手详情/全部歌曲/专辑列表；设置缓存统计与清理覆盖三类图片。
+- v2.1.28：**墨水屏版专项升级**
 - **墨水屏版专项升级**：恢复专辑封面并新增 `EInkCover` 图像算法（Rec.709 灰度 → 2%–98% 自动色阶 → 对比度增强/暗部提亮 → 蛇形 Floyd–Steinberg 误差扩散量化 16 级灰度、扩散系数 0.85，参考 harperreed/eink-image、YingLuoNou/EInk-Image-Toolkit 等电子纸图像项目）；设置 →「墨水屏显示」可选 关闭 / 灰度增强 / 灰度抖动（默认抖动）。
 - **墨水屏版补齐深色模式**：新增 EInkDarkPalette（纯黑底白字高对比），设置里可正常切换并持久化；不再强制覆盖用户设置：浅色/静态/关高刷仅作首次默认值，动效、音质、桌面歌词、界面大小、缓存等改过都会保存；隐藏不适用的播放页背景/高刷新率/液态玻璃选项；启动不再强制覆盖。
 - v2.1.27：**修复 GitHub Issue #1 / 宫城姬野反馈（播放页控件贴边）**：竖屏正在播放页底部控制区留白 14→28dp（并叠加载体的导航栏安全区），播放控件不再贴底；关闭「全面屏沉浸」时顶部加 `statusBarsPadding()`，「收起 / 更多」不再紧贴状态栏；车载 / 横屏完整播放页同款避让（退出按钮与舞台上下内边距加大）。包含 v2.1.26 全部更新（日推修复、墨水屏版、设置持久化、导航栏重叠修复、界面大小调节与 1280×720 自动放大）。
@@ -48,7 +56,7 @@
 - **歌词放大**：车载 / 横屏完整播放页当前行 26→34sp（邻近 17→21、远端 13→15）；竖屏播放页 22→26sp（邻近 14→16、远端 11→12）。
 - **匿名取流兜底**：web 匿名接口被风控（-462）时退回 EAPI 协议取流，未登录也能播放非 VIP 歌曲。
 - v2.1.15：横屏 / 车载布局重做、媒体键 / MediaSession、超宽车机屏幕（1920×720）缩放、车载「我喜欢的音乐」排序修复、**主力版专属**点歌「果冻入仓」动画。
-- 完整说明：[`docs/UPDATE-2.1.28.md`](docs/UPDATE-2.1.28.md)（历史：[`docs/UPDATE-2.1.27.md`](docs/UPDATE-2.1.27.md)、[`docs/UPDATE-2.1.26.md`](docs/UPDATE-2.1.26.md)、[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)、[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
+- 完整说明：[`docs/UPDATE-2.1.30.md`](docs/UPDATE-2.1.30.md)（历史：[`docs/UPDATE-2.1.28.md`](docs/UPDATE-2.1.28.md)、[`docs/UPDATE-2.1.27.md`](docs/UPDATE-2.1.27.md)、[`docs/UPDATE-2.1.26.md`](docs/UPDATE-2.1.26.md)、[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)、[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
 
 ---
 
@@ -127,14 +135,14 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.28.apk`](dist/cloudy-android12-v2.1.28.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.28.apk`](dist/cloudy-compat-android6-11-v2.1.28.apk) |
-| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.28-eink.apk`](dist/cloudy-eink-v2.1.28-eink.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.30.apk`](dist/cloudy-android12-v2.1.30.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.30.apk`](dist/cloudy-compat-android6-11-v2.1.30.apk) |
+| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.30-eink.apk`](dist/cloudy-eink-v2.1.30-eink.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.28.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.30.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）

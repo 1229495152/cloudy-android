@@ -5,6 +5,9 @@ import android.content.Context
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -70,6 +74,43 @@ fun isLowEndDevice(ctx: Context): Boolean = DeviceTier.isLowEnd(ctx)
  */
 @Composable
 fun Backdrop(style: BackdropStyle, tint: Color, playing: Boolean) {
+    // 切换播放页背景（如 丝绸 ↔ 星空）：只做平滑的交叉淡入淡出（不做缩放/旋转/果冻），
+    // 旧背景留在下面淡出、新背景在上面淡入，约 480ms；动效「关」时直接切换。
+    if (UI.motion == MotionLevel.OFF) {
+        BackdropLayer(style, tint, playing, Modifier)
+        return
+    }
+    var displayed by remember { mutableStateOf(style) }
+    var outgoing by remember { mutableStateOf<BackdropStyle?>(null) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(style) {
+        if (style != displayed) {
+            outgoing = displayed
+            displayed = style
+            fade.snapTo(0f)
+            try {
+                fade.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+            } finally {
+                outgoing = null
+                fade.snapTo(1f)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)).clipToBounds()) {
+        val old = outgoing
+        if (old != null) {
+            BackdropLayer(old, tint, playing, Modifier.graphicsLayer {
+                alpha = 1f - (fade.value * 0.55f).coerceIn(0f, 1f)
+            })
+        }
+        BackdropLayer(displayed, tint, playing, Modifier.graphicsLayer {
+            alpha = fade.value.coerceIn(0f, 1f)
+        })
+    }
+}
+
+@Composable
+private fun BackdropLayer(style: BackdropStyle, tint: Color, playing: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val lowEnd = remember { DeviceTier.isLowEnd(ctx) }
     val motionOff = UI.motion == MotionLevel.OFF
@@ -102,7 +143,7 @@ fun Backdrop(style: BackdropStyle, tint: Color, playing: Boolean) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)).clipToBounds()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFF0B0B0D)).clipToBounds()) {
         if (!useShader) {
             StaticBackdrop(tint)
         } else {

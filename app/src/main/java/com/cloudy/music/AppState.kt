@@ -54,6 +54,75 @@ enum class QualityLevel(val label: String, val level: String) {
 /** 点歌单/我喜欢时开的全屏曲目列表。-1 = 我喜欢的音乐。 */
 data class PlaylistRef(val id: Long, val name: String)
 
+/** 专辑详情页引用（播放页点封面进入 / 歌手页点专辑进入）。cover、artist 用于加载前的骨架占位与共享封面飞行。 */
+data class AlbumRef(val id: Long, val name: String, val cover: String = "", val artist: String = "")
+
+/** 歌手详情页引用（播放页点歌手名 / 专辑页点艺人进入）。 */
+data class ArtistRef(val id: Long, val name: String)
+
+/**
+ * 共享封面飞行（NowPlaying 封面 → 专辑页封面；关闭专辑时 专辑封面 → 迷你播放器封面）。
+ * from / to 均为窗口根坐标（boundsInRoot）；to 在目标封面完成布局后回填。
+ */
+data class CoverFlight(
+    val token: Long,
+    val albumId: Long,
+    val url: String,
+    val from: Rect,
+    val to: Rect? = null,
+    val closing: Boolean = false,
+)
+
+/** 从正在播放页进入专辑详情页：收起播放页并在其上层打开专辑页；传 fromRect 时封面做共享元素飞行。 */
+fun openAlbumFromPlayer(t: Track, from: Rect? = null) {
+    if (t.albumId <= 0L) { Player.toast = "暂时没有这张专辑的信息"; return }
+    UI.nowPlayingOpen = false
+    UI.npSettled = false
+    UI.commentsOpen = false
+    UI.artistOpen = null
+    UI.artistAlbumOpen = null
+    val ref = AlbumRef(t.albumId, t.album, t.cover, t.artists)
+    UI.albumOpen = ref
+    UI.albumCoverUrl = t.cover
+    UI.albumCoverRect = null
+    UI.flight = if (from != null && from.width > 4f && from.height > 4f) {
+        CoverFlight(System.nanoTime(), ref.id, t.cover, from)
+    } else null
+}
+
+/** 从正在播放页进入歌手详情页：收起播放页并在其上打开歌手页。 */
+fun openArtistFromPlayer(t: Track) {
+    if (t.artistId <= 0L) { Player.toast = "暂时没有这位歌手的信息"; return }
+    UI.nowPlayingOpen = false
+    UI.npSettled = false
+    UI.commentsOpen = false
+    UI.albumOpen = null
+    UI.artistAlbumOpen = null
+    UI.flight = null
+    UI.artistOpen = ArtistRef(t.artistId, t.artists)
+}
+
+/** 专辑页封面布局完成后上报位置：既回填当前共享飞行的终点，也供「关闭专辑飞回迷你条」使用。 */
+fun reportAlbumCoverRect(albumId: Long, rect: Rect) {
+    if (UI.albumOpen?.id != albumId) return
+    UI.albumCoverRect = rect
+    val f = UI.flight
+    if (f != null && !f.closing && f.albumId == albumId && f.to == null) {
+        UI.flight = f.copy(to = rect)
+    }
+}
+
+/** 关闭专辑页：把封面从专辑页头部共享飞回底部迷你播放器的封面（无迷你条 / 动效关时直接关闭）。 */
+fun closeAlbumWithFlight() {
+    val ref = UI.albumOpen ?: return
+    val from = UI.albumCoverRect
+    val target = MiniGeom.cover
+    if (UI.motion != MotionLevel.OFF && from != null && target != null && target.width > 4f && target.height > 4f) {
+        UI.flight = CoverFlight(System.nanoTime(), ref.id, UI.albumCoverUrl, from, target, closing = true)
+    }
+    UI.albumOpen = null
+}
+
 /** 整个 App 的轻量状态（单进程单窗口，不引 ViewModel）。 */
 object UI {
     var tab by mutableStateOf(RootTab.HOME)
@@ -100,6 +169,17 @@ object UI {
     var uiScaleSettings by mutableStateOf(1f)
     /** 墨水屏版：封面图像算法 0 关闭 / 1 灰度增强 / 2 灰度抖动（Floyd–Steinberg，16 级灰度，默认）。 */
     var einkCoverAlgo by mutableStateOf(2)
+    /** 专辑详情页（播放页点封面进入）。 */
+    var albumOpen by mutableStateOf<AlbumRef?>(null)
+    /** 从歌手页的「专辑」分页点开的专辑详情（叠在歌手页之上，返回时回到歌手页）。 */
+    var artistAlbumOpen by mutableStateOf<AlbumRef?>(null)
+    /** 歌手详情页（播放页点歌手名 / 专辑页点艺人进入）。 */
+    var artistOpen by mutableStateOf<ArtistRef?>(null)
+    /** 共享封面飞行状态（NowPlaying→专辑 / 专辑→迷你播放器）。 */
+    var flight by mutableStateOf<CoverFlight?>(null)
+    /** 当前专辑页头部封面的根坐标与地址（用于关闭时飞回迷你播放器）。 */
+    var albumCoverRect by mutableStateOf<Rect?>(null)
+    var albumCoverUrl by mutableStateOf("")
     /** 本次车载模式是否由「横屏自动打开」触发：转回竖屏 / 关掉开关时自动退出，手动退出不重入。 */
     var carAutoEntered by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */

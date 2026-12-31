@@ -1,10 +1,15 @@
 package com.cloudy.music.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -197,11 +202,9 @@ private fun NowPlayingPortrait(
         mutableStateOf(CommentCache.songId == t.id && CommentCache.loaded)
     }
     LaunchedEffect(t.id, UI.showHotComments) {
-        if (!UI.showHotComments) {
-            comments = emptyList()
-            commentsLoaded = true
-            return@LaunchedEffect
-        }
+        // 关闭热评时不清空已加载的数据：让退场动画仍能带着真实热评卡片一起淡出 / 收起；
+        // 重新打开时若已有缓存直接入场，否则在此加载。
+        if (!UI.showHotComments) return@LaunchedEffect
         if (CommentCache.songId == t.id && CommentCache.loaded) {
             comments = CommentCache.comments
             commentsLoaded = true
@@ -232,7 +235,16 @@ private fun NowPlayingPortrait(
             else -> 0.28f
         }
         val coverSize: Dp = minOf(maxWidth - 80.dp, maxHeight * coverFrac, 280.dp)
-        val lyricsH: Dp = (maxHeight * 0.30f).coerceAtLeast(200.dp)
+        // 歌词区域高度随热评开关联动：
+        //  · 热评开：紧凑高度（约 30%，至少 220dp），下方留给热评卡片；
+        //  · 热评关：热评收起后，歌词区顺势向下扩充到约 46%（至少 340dp），配合双语 5 行歌词更舒展。
+        val compactLyricsH: Dp = (maxHeight * 0.30f).coerceAtLeast(220.dp)
+        val expandedLyricsH: Dp = (maxHeight * 0.46f).coerceAtLeast(340.dp).coerceAtMost(maxHeight * 0.52f)
+        val lyricsH: Dp by animateDpAsState(
+            targetValue = if (UI.showHotComments) compactLyricsH else expandedLyricsH,
+            animationSpec = if (UI.motion == MotionLevel.OFF) snap() else tween(480, easing = MotionTokens.ease),
+            label = "lyricsAreaHeight",
+        )
         val playSize: Dp = if (maxHeight < 700.dp) 56.dp else 66.dp
         val scroll = rememberScrollState()
         val density = LocalDensity.current
@@ -320,7 +332,8 @@ private fun NowPlayingPortrait(
                 Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = Color.White,
                     modifier = Modifier.size(30.dp).clickable { onClose() })
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+                // 右上角「⋯」：可点击，弹出小气泡设置（封面动效 / 网易云热评开关）
+                NowPlayingSettingsButton(tint = Color.White.copy(alpha = 0.68f))
             }
 
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
@@ -340,7 +353,15 @@ private fun NowPlayingPortrait(
                             .graphicsLayer { alpha = staticWeight() }
                     ) {
                         Box(Modifier.then(if (LiquidGlass.enabled) Modifier.padding(9.dp) else Modifier)) {
-                            Box(Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }) {
+                            Box(
+                                Modifier.onGloballyPositioned { coverFinal = it.boundsInRoot() }
+                                    // 点封面 → 专辑详情页（封面保持静止，不做旋转/呼吸等动效）
+                                    .clip(RoundedCornerShape(Corners.pane.dp))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { openAlbumFromPlayer(t, coverFinal) }
+                            ) {
                                 // 切歌：旧封面向外淡出缩小、新封面带轻微放大淡入
                                 AnimatedContent(
                                     targetState = t,
@@ -386,7 +407,16 @@ private fun NowPlayingPortrait(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Label(tr.name, 23, FontWeight.Bold, Color.White, maxLines = 1, letterSpacing = (-0.4).sp)
                                     Spacer(Modifier.height(2.dp))
-                                    Label(tr.artists, 13, FontWeight.Medium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                                    // 点歌手名 → 歌手主页（带一个小 › 提示可点）
+                                    Label(
+                                        tr.artists + if (tr.artistId > 0L) " ›" else "",
+                                        13, FontWeight.Medium, color = Color.White.copy(alpha = 0.72f), maxLines = 1,
+                                        modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                                openArtistFromPlayer(tr)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    )
                                 }
                             }
                         }
@@ -404,24 +434,40 @@ private fun NowPlayingPortrait(
                     ) {
                         AnimatedCenteredLyrics(
                             Modifier.fillMaxSize().padding(vertical = 6.dp),
-                            // 竖屏播放页歌词也放大一档
+                            // 竖屏播放页歌词放大一档 + 5 行 + 中英文双语对照（英文歌显示中文翻译，中文歌显示英文翻译等）
                             activeSize = 26, nearSize = 16, farSize = 12, showFar = true,
+                            showTranslation = true,
                         )
                     }
                 }
 
-                if (UI.showHotComments) {
-                    Spacer(Modifier.height(6.dp))
-                    if (comments.isNotEmpty()) {
-                        HotCommentsPreview(
-                            comments = comments,
-                            open = open,
-                            slidePx = with(density) { 340.dp.toPx() },
-                            onOpen = { UI.commentsOpen = true },
-                        )
-                    } else if (commentsLoaded) {
-                        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-                            Label("暂时没有热评", 12, FontWeight.Normal, Color.White.copy(alpha = 0.38f))
+                // 热评入场 / 退场：展开收起高度 + 淡入淡出 + 轻微上滑/下滑；关闭时保留数据以完成退场动画。
+                AnimatedVisibility(
+                    // 数据未就绪时先不显示（等 commentsLoaded 再触发入场动画），避免首次加载完内容「啪」地出现；
+                    // 关闭时保留 comments / commentsLoaded，让真实热评卡片完整走退场动画。
+                    visible = UI.showHotComments && (commentsLoaded || comments.isNotEmpty()),
+                    enter = if (UI.motion == MotionLevel.OFF) EnterTransition.None else
+                        expandVertically(tween(460, easing = MotionTokens.ease), expandFrom = Alignment.Top) +
+                            fadeIn(tween(320, easing = MotionTokens.ease)) +
+                            slideInVertically(tween(460, easing = MotionTokens.ease)) { it / 8 },
+                    exit = if (UI.motion == MotionLevel.OFF) ExitTransition.None else
+                        shrinkVertically(tween(400, easing = MotionTokens.ease), shrinkTowards = Alignment.Top) +
+                            fadeOut(tween(260, easing = MotionTokens.ease)) +
+                            slideOutVertically(tween(400, easing = MotionTokens.ease)) { -it / 8 },
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(6.dp))
+                        if (comments.isNotEmpty()) {
+                            HotCommentsPreview(
+                                comments = comments,
+                                open = open,
+                                slidePx = with(density) { 340.dp.toPx() },
+                                onOpen = { UI.commentsOpen = true },
+                            )
+                        } else if (commentsLoaded) {
+                            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+                                Label("暂时没有热评", 12, FontWeight.Normal, Color.White.copy(alpha = 0.38f))
+                            }
                         }
                     }
                 }

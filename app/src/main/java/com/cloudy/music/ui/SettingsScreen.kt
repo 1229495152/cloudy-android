@@ -1,8 +1,10 @@
 package com.cloudy.music.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,8 +21,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -322,8 +330,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         section("存储与缓存")
         card {
             SettingsRow(
-                "封面缓存",
-                "内存 $memCount 张 · 磁盘 ${formatCacheSize(cacheSize)}。已缓存的封面切歌 / 冷启动后直接读缓存，不再每次重新下载",
+                "图片缓存（封面 · 歌手头像 · 专辑封面）",
+                "内存 $memCount 张 · 磁盘 ${formatCacheSize(cacheSize)}。歌曲封面、歌手头像、专辑封面都缓存；头像与专辑封面单独置顶内存 + 分类磁盘，切歌 / 重进歌手页、专辑页直接命中，不重新下载",
             ) {
                 PressableCapsule(onClick = {
                     if (!busy) scope.launch {
@@ -355,8 +363,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow(
                 "关于",
-                if (com.cloudy.music.EInk.enabled) "Cloudy 墨水屏版 v2.1.28-eink · 源自 nya-owo/cloudy（AGPL-3.0）"
-                else "Cloudy 安卓版 v2.1.28 · 源自 nya-owo/cloudy（AGPL-3.0）",
+                if (com.cloudy.music.EInk.enabled) "Cloudy 墨水屏版 v2.1.30-eink · 源自 nya-owo/cloudy（AGPL-3.0）"
+                else "Cloudy 安卓版 v2.1.30 · 源自 nya-owo/cloudy（AGPL-3.0）",
             ) {}
         }
     }
@@ -451,7 +459,7 @@ private fun DividerLine() {
 
 /** 一个小开关（Cloudy 的 k.toggle）。 */
 @Composable
-private fun SwitchBox(checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchBox(checked: Boolean, onChange: (Boolean) -> Unit) {
     val p = LocalCloudyPalette.current
     val bg by animateColorAsState(if (checked) p.accent else p.hover, animationSpec = tween(MotionTokens.HOVER), label = "switchBg")
     Box(
@@ -471,7 +479,19 @@ private fun SwitchBox(checked: Boolean, onChange: (Boolean) -> Unit) {
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, scrollable: Boolean = false) {
     val p = LocalCloudyPalette.current
     val rowState = rememberScrollState()
-    // 选中项滚进视野
+    val capsule = RoundedCornerShape(Corners.capsule.dp)
+    // 每一项在窗口里的位置（boundsInRoot）→ 算出胶囊滑块相对控件左上角的位置。
+    val itemRects = remember { mutableStateMapOf<Int, Rect>() }
+    var boxOrigin by remember { mutableStateOf(Offset.Zero) }
+    val indLeft = remember { Animatable(0f) }
+    val indTop = remember { Animatable(0f) }
+    val indWidth = remember { Animatable(0f) }
+    val indHeight = remember { Animatable(0f) }
+    var indicatorReady by remember { mutableStateOf(false) }
+    val selectedRect = itemRects[selected]
+    val origin = boxOrigin
+
+    // 选中项滚进视野（多选项背景 / 音质行）
     LaunchedEffect(selected) {
         if (scrollable) {
             val target = (selected * 56).coerceAtLeast(0)
@@ -479,27 +499,63 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
         }
     }
 
-    Row(
-        Modifier.clip(RoundedCornerShape(Corners.capsule.dp)).background(p.hover).padding(3.dp)
-            .then(if (scrollable) Modifier.fillMaxWidth().horizontalScroll(rowState) else Modifier)
+    // 果冻胶囊：滑块的位置 / 宽度 / 高度分别用不同阻尼的 spring 追向新选项——
+    // 滑动途中会被「拉长 / 挤压」一点，到达后过冲再回落，像果冻一样 Q 弹。
+    LaunchedEffect(selected, selectedRect, origin) {
+        val r = selectedRect ?: return@LaunchedEffect
+        val targetLeft = r.left - origin.x
+        val targetTop = r.top - origin.y
+        if (UI.motion == MotionLevel.OFF) {
+            indLeft.snapTo(targetLeft); indTop.snapTo(targetTop)
+            indWidth.snapTo(r.width); indHeight.snapTo(r.height)
+            indicatorReady = true
+            return@LaunchedEffect
+        }
+        if (!indicatorReady) {
+            indLeft.snapTo(targetLeft); indTop.snapTo(targetTop)
+            indWidth.snapTo(r.width); indHeight.snapTo(r.height)
+            indicatorReady = true
+        } else {
+            launch { indLeft.animateTo(targetLeft, spring(dampingRatio = 0.55f, stiffness = 430f)) }
+            launch { indTop.animateTo(targetTop, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+            launch { indWidth.animateTo(r.width, spring(dampingRatio = 0.42f, stiffness = 300f)) }
+            launch { indHeight.animateTo(r.height, spring(dampingRatio = 0.52f, stiffness = 420f)) }
+        }
+    }
+
+    Box(
+        Modifier.clip(capsule).background(p.hover)
+            .onGloballyPositioned { boxOrigin = it.positionInRoot() }
+            .drawBehind {
+                if (indicatorReady) {
+                    val w = indWidth.value.coerceAtLeast(1f)
+                    val h = indHeight.value.coerceAtLeast(1f)
+                    drawRoundRect(
+                        color = p.accent,
+                        topLeft = Offset(indLeft.value, indTop.value),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(h / 2f, h / 2f),
+                    )
+                }
+            }
+            .padding(3.dp)
     ) {
-        options.forEachIndexed { i, o ->
-            val chosen = i == selected
-            val bg by animateColorAsState(
-                if (chosen) p.accent else androidx.compose.ui.graphics.Color.Transparent,
-                animationSpec = if (UI.motion == MotionLevel.OFF) snap() else tween(MotionTokens.LENS / 2, easing = MotionTokens.ease),
-                label = "segBg",
-            )
-            val textColor by animateColorAsState(
-                if (chosen) p.onAccent else p.muted,
-                animationSpec = tween(MotionTokens.HOVER), label = "segText",
-            )
-            Box(
-                Modifier.clip(RoundedCornerShape(Corners.capsule.dp)).background(bg)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                Label(o, 12, if (chosen) FontWeight.SemiBold else FontWeight.Normal, textColor)
+        Row(Modifier.then(if (scrollable) Modifier.fillMaxWidth().horizontalScroll(rowState) else Modifier)) {
+            options.forEachIndexed { i, o ->
+                val chosen = i == selected
+                // 文字颜色平滑过渡；滑块本身由上面的果冻胶囊绘制
+                val textColor by animateColorAsState(
+                    if (chosen) p.onAccent else p.muted,
+                    animationSpec = tween(MotionTokens.HOVER), label = "segText",
+                )
+                Box(
+                    Modifier.onGloballyPositioned { itemRects[i] = it.boundsInRoot() }
+                        .clip(capsule)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Label(o, 12, if (chosen) FontWeight.SemiBold else FontWeight.Normal, textColor)
+                }
             }
         }
     }

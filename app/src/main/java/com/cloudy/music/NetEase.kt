@@ -13,11 +13,54 @@ data class Track(
     val album: String,
     val cover: String,
     val durationMs: Long,
+    /** 专辑 id / 第一歌手 id（用于播放页点击封面、歌手进入详情页；0 表示未知）。 */
+    val albumId: Long = 0,
+    val artistId: Long = 0,
+)
+
+/** 专辑详情（/api/v1/album/{id}）。 */
+data class AlbumDetail(
+    val id: Long,
+    val name: String,
+    val cover: String,
+    val artists: String,
+    val artistId: Long,
+    val publishTime: Long,
+    val company: String,
+    val description: String,
+    val songs: List<Track>,
+)
+
+/** 歌手的一张专辑（/api/artist/albums/{id} 的 hotAlbums）。 */
+data class ArtistAlbum(
+    val id: Long,
+    val name: String,
+    val cover: String,
+    val publishTime: Long,
+    val size: Int,
+    val company: String,
+)
+
+/** 歌手详情（/api/v1/artist/{id}）。 */
+data class ArtistDetail(
+    val id: Long,
+    val name: String,
+    val avatar: String,
+    val brief: String,
+    val albumSize: Int,
+    val musicSize: Int,
+    val hotSongs: List<Track>,
 )
 
 data class LyricWord(val startMs: Long, val endMs: Long, val text: String)
 
-data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val words: List<LyricWord> = emptyList(),
+    /** 翻译歌词（tlyric，中英 / 中日等对照）；没有翻译时为空串。 */
+    val translation: String = "",
+)
 
 data class LyricDoc(val lines: List<LyricLine>, val raw: String) {
     /** 当前行下标：最后一个 timeMs <= pos 的行。 */
@@ -113,6 +156,8 @@ object NetEase {
             album = optString(al, "name"),
             cover = optString(al, "picUrl"),
             durationMs = o.optLong("dt"),
+            albumId = al?.optLong("id") ?: 0L,
+            artistId = artists.optJSONObject(0)?.optLong("id") ?: 0L,
         )
     }
 
@@ -127,6 +172,8 @@ object NetEase {
             album = optString(al, "name"),
             cover = optString(al, "picUrl"),
             durationMs = o.optLong("duration"),
+            albumId = al?.optLong("id") ?: 0L,
+            artistId = artists.optJSONObject(0)?.optLong("id") ?: 0L,
         )
     }
 
@@ -161,8 +208,117 @@ object NetEase {
                 id = s.optLong("id"), name = s.optString("name"), artists = names,
                 album = al?.optString("name") ?: "", cover = al?.optString("picUrl") ?: "",
                 durationMs = s.optLong("duration"),
+                albumId = al?.optLong("id") ?: 0L,
+                artistId = (s.optJSONArray("artists") ?: JSONArray()).optJSONObject(0)?.optLong("id") ?: 0L,
             )
         }
+    }
+
+    /**
+     * 专辑详情：/api/v1/album/{id}（匿名可访问，返回 album + songs，曲目为 ar/al/dt 新结构）。
+     * 包含专辑封面、艺人、发行时间、公司、简介与完整曲目列表。
+     */
+    fun albumDetail(id: Long): AlbumDetail? {
+        if (id <= 0) return null
+        val j = get("/api/v1/album/$id")
+        val a = j.optJSONObject("album") ?: return null
+        val artistArr = a.optJSONArray("artists") ?: JSONArray()
+        val artistNames = (0 until artistArr.length()).joinToString(" / ") { artistArr.optJSONObject(it)?.optString("name") ?: "" }.trim()
+        val songs = j.optJSONArray("songs") ?: JSONArray()
+        val list = (0 until songs.length()).mapNotNull { i ->
+            val o = songs.optJSONObject(i) ?: return@mapNotNull null
+            runCatching {
+                val t = if (o.has("ar") || o.has("al")) trackFromCloudSearch(o) else trackFromOld(o)
+                // 专辑页曲目统一补全专辑名 / 封面 / 专辑 id / 歌手 id（部分接口曲目缺 al.picUrl）
+                t.copy(
+                    album = t.album.ifBlank { a.optString("name") },
+                    cover = t.cover.ifBlank { a.optString("picUrl") },
+                    artists = t.artists.ifBlank { artistNames },
+                    albumId = id,
+                    artistId = t.artistId.takeIf { it > 0 } ?: (artistArr.optJSONObject(0)?.optLong("id") ?: 0L),
+                )
+            }.getOrNull()
+        }
+        return AlbumDetail(
+            id = id,
+            name = a.optString("name"),
+            cover = a.optString("picUrl"),
+            artists = artistNames,
+            artistId = artistArr.optJSONObject(0)?.optLong("id") ?: 0L,
+            publishTime = a.optLong("publishTime"),
+            company = a.optString("company"),
+            description = optString(a, "description").ifBlank { optString(a, "briefDesc") }.replace("\u3000", " ").trim(),
+            songs = list,
+        )
+    }
+
+    /**
+     * 歌手全部歌曲（分页）：/api/v1/artist/songs?id=&offset=&limit=&order=time。
+     * 返回 (本页歌曲, 总数)；旧结构 artists/album/duration 或新结构 ar/al/dt 都兼容。
+     */
+    fun artistSongs(id: Long, offset: Int = 0, limit: Int = 100): Pair<List<Track>, Int> {
+        if (id <= 0) return emptyList<Track>() to 0
+        val j = get("/api/v1/artist/songs?id=$id&offset=$offset&limit=$limit&order=time")
+        val arr = j.optJSONArray("songs") ?: JSONArray()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            runCatching {
+                val t = if (o.has("ar") || o.has("al")) trackFromCloudSearch(o) else run {
+                    // 旧结构里时长字段是 duration；有些是 dt，两者都兜底
+                    val old = trackFromOld(o)
+                    if (old.durationMs > 0L) old else old.copy(durationMs = o.optLong("dt"))
+                }
+                t.copy(artistId = t.artistId.takeIf { it > 0L } ?: id)
+            }.getOrNull()
+        }
+        val total = j.optInt("total", list.size).coerceAtLeast(list.size)
+        return list to total
+    }
+
+    /**
+     * 歌手专辑列表：/api/artist/albums/{id}?limit=&offset=0（匿名可访问，返回 hotAlbums）。
+     */
+    fun artistAlbums(id: Long, limit: Int = 100): List<ArtistAlbum> {
+        if (id <= 0) return emptyList()
+        val j = get("/api/artist/albums/$id?limit=$limit&offset=0")
+        val arr = j.optJSONArray("hotAlbums") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            runCatching {
+                ArtistAlbum(
+                    id = o.optLong("id"),
+                    name = optString(o, "name"),
+                    cover = optString(o, "picUrl"),
+                    publishTime = o.optLong("publishTime"),
+                    size = o.optInt("size"),
+                    company = optString(o, "company"),
+                )
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * 歌手详情：/api/v1/artist/{id}（匿名可访问，返回 artist + hotSongs）。
+     * 包含头像、简介、专辑数 / 歌曲数与热门 50 首。
+     */
+    fun artistDetail(id: Long): ArtistDetail? {
+        if (id <= 0) return null
+        val j = get("/api/v1/artist/$id")
+        val a = j.optJSONObject("artist") ?: return null
+        val hot = j.optJSONArray("hotSongs") ?: JSONArray()
+        val list = (0 until hot.length()).mapNotNull { i ->
+            val o = hot.optJSONObject(i) ?: return@mapNotNull null
+            runCatching { if (o.has("ar") || o.has("al")) trackFromCloudSearch(o) else trackFromOld(o) }.getOrNull()
+        }
+        return ArtistDetail(
+            id = id,
+            name = a.optString("name"),
+            avatar = a.optString("picUrl"),
+            brief = optString(a, "briefDesc").replace("\u3000", " ").trim(),
+            albumSize = a.optInt("albumSize"),
+            musicSize = a.optInt("musicSize"),
+            hotSongs = list,
+        )
     }
 
     /**
@@ -207,6 +363,19 @@ object NetEase {
         val j = get("/api/song/lyric?id=$id&lv=-1&kv=-1&tv=-1")
         val raw = j.optJSONObject("lrc")?.optString("lyric") ?: ""
         var lines = parseLrc(raw)
+        // 翻译歌词（tv=-1 时接口返回 tlyric，如英文歌配中文翻译 / 中文歌配英文翻译）；按时间戳对齐到原文行。
+        val transRaw = j.optJSONObject("tlyric")?.optString("lyric") ?: ""
+        if (transRaw.isNotBlank()) {
+            val trans = parseLrc(transRaw)
+            if (trans.isNotEmpty()) {
+                val exact = trans.associateBy { it.timeMs }
+                lines = lines.map { l ->
+                    val hit = exact[l.timeMs] ?: trans.minByOrNull { kotlin.math.abs(it.timeMs - l.timeMs) }
+                        ?.takeIf { kotlin.math.abs(it.timeMs - l.timeMs) <= 180L }
+                    if (hit != null && hit.text.isNotBlank()) l.copy(translation = hit.text) else l
+                }
+            }
+        }
         // 逐字歌词 YRC（Cloudy 用来做“唱到哪个字亮到哪个字”）
         val yrcRaw = runCatching {
             val data = JSONObject()

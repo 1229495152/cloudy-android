@@ -251,6 +251,12 @@ fun CarModeScreen(onExit: () -> Unit = { exitCarMode() }, exitLabel: String = "�
             Icon(Icons.Rounded.Close, exitLabel, tint = Color.White.copy(alpha = 0.75f))
         }
 
+        // 右上角「⋯」：与竖屏播放页同款小气泡设置（封面动效 / 网易云热评开关）
+        NowPlayingSettingsButton(
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 8.dp),
+            tint = Color.White.copy(alpha = 0.78f),
+        )
+
         // 控制反馈（VIP/版权受限/播放失败）
         val tip = Player.toast
         if (tip != null) {
@@ -350,8 +356,10 @@ private fun CarStage(
                 Box(lyricsBoxModifier, contentAlignment = Alignment.Center) {
                     AnimatedCenteredLyrics(
                         lyricsModifier,
-                        // 车载 / 横屏完整播放页：歌词整体放大（车机观看距离远）
-                        activeSize = 34, nearSize = 21, farSize = 15,
+                        // 车载 / 横屏完整播放页：歌词整体放大（车机观看距离远），
+                        // 与竖屏一样显示 5 行并开启中英文双语对照；横屏高度较矮，字号微调一档给翻译留出空间。
+                        activeSize = 32, nearSize = 20, farSize = 14,
+                        showFar = true, showTranslation = true,
                     )
                 }
             }
@@ -371,7 +379,14 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
         verticalArrangement = Arrangement.Center,
     ) {
         if (track != null) {
-            Box(Modifier.onGloballyPositioned { CarGeom.cover = it.boundsInRoot() }) {
+            Box(
+                Modifier.onGloballyPositioned { CarGeom.cover = it.boundsInRoot() }
+                    // 点大封面 → 专辑详情页（封面保持静止）
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { openAlbumFromPlayer(track, CarGeom.cover) }
+            ) {
                 CoverImageFade(track.cover, coverSize, Corners.pane)
             }
             Spacer(Modifier.height(12.dp))
@@ -392,7 +407,11 @@ private fun CarCenterBlock(track: Track?, coverSize: Dp, modifier: Modifier = Mo
                 style = TextStyle(fontFamily = CloudySans, lineHeight = 29.sp, textAlign = TextAlign.Center),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                // 点歌名 / 歌手行 → 歌手主页
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openArtistFromPlayer(track) }
+                    .padding(horizontal = 2.dp),
             )
             Spacer(Modifier.height(6.dp))
             LiveProgressBar(Modifier.width(coverSize + 36.dp))

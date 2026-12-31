@@ -97,6 +97,8 @@ fun CenteredLyrics(
     activeAlpha: Float = 1f,
     lyricOverride: LyricDoc? = null,
     useOverride: Boolean = false,
+    /** 中英文双语对照：每行原文下方同时显示翻译歌词（没有翻译的行仅显示原文）。 */
+    showTranslation: Boolean = false,
 ) {
     val lyric = if (useOverride) lyricOverride else Player.lyric
     if (lyric == null || lyric.lines.isEmpty()) {
@@ -132,6 +134,7 @@ fun CenteredLyrics(
                 val i = idx + offset
                 if (i !in lines.indices) continue
                 val line = lines[i]
+                val trans = if (showTranslation) line.translation.trim() else ""
                 if (offset == 0) {
                     val next = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000)
                     val display = if (line.words.isNotEmpty()) line.words.joinToString("") { it.text } else line.text
@@ -143,13 +146,32 @@ fun CenteredLyrics(
                         startMs = line.timeMs,
                         nextMs = next,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    if (trans.isNotEmpty()) {
+                        // 当前句的翻译：紧跟原文下方，比原文小一档、暖白半透明，长句最多两行
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = trans,
+                            color = Color.White.copy(alpha = 0.74f * activeAlpha),
+                            fontSize = (activeSize * 0.58f).sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = (activeSize * 0.80f).sp,
+                            letterSpacing = 0.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        )
+                        Spacer(Modifier.height(9.dp))
+                    } else {
+                        Spacer(Modifier.height(10.dp))
+                    }
                 } else {
                     val far = kotlin.math.abs(offset) == 2
+                    val baseSize = if (far) farSize else nearSize
                     Text(
                         text = line.text,
                         color = Color.White.copy(alpha = (if (far) 0.13f else 0.30f) * activeAlpha),
-                        fontSize = (if (far) farSize else nearSize).sp,
+                        fontSize = baseSize.sp,
                         fontWeight = FontWeight.Normal,
                         letterSpacing = 0.sp,
                         textAlign = TextAlign.Center,
@@ -157,7 +179,23 @@ fun CenteredLyrics(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                     )
-                    Spacer(Modifier.height(if (far) 5.dp else 7.dp))
+                    if (trans.isNotEmpty()) {
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = trans,
+                            color = Color.White.copy(alpha = (if (far) 0.22f else 0.42f) * activeAlpha),
+                            fontSize = (baseSize * (if (far) 0.84f else 0.76f)).sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        )
+                        Spacer(Modifier.height(if (far) 5.dp else 7.dp))
+                    } else {
+                        Spacer(Modifier.height(if (far) 5.dp else 7.dp))
+                    }
                 }
             }
         }
@@ -176,6 +214,7 @@ fun AnimatedCenteredLyrics(
     nearSize: Int = 17,
     farSize: Int = 13,
     showFar: Boolean = true,
+    showTranslation: Boolean = false,
 ) {
     val lyric = Player.lyric
     AnimatedContent(
@@ -198,7 +237,7 @@ fun AnimatedCenteredLyrics(
         CenteredLyrics(
             modifier = Modifier.fillMaxSize(),
             activeSize = activeSize, nearSize = nearSize, farSize = farSize, showFar = showFar,
-            lyricOverride = ly, useOverride = true,
+            lyricOverride = ly, useOverride = true, showTranslation = showTranslation,
         )
     }
 }
