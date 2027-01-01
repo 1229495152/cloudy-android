@@ -200,11 +200,12 @@ private fun Root() {
             }
 
             // 返回键：车载模式优先退出；其余页面在横屏/竖屏下都能正常返回
-            val canBack = UI.artistAlbumOpen != null || UI.artistOpen != null || UI.albumOpen != null || UI.carMode ||
+            val canBack = UI.songMenuTrack != null || UI.artistAlbumOpen != null || UI.artistOpen != null || UI.albumOpen != null || UI.carMode ||
                 UI.settingsOpen || UI.carPlaylistPickerOpen || UI.commentsOpen || UI.nowPlayingOpen ||
                 UI.playlistOpen != null || UI.loginDialogOpen || UI.donateOpen || UI.searchOpen || UI.tab != RootTab.HOME
             BackHandler(enabled = canBack) {
                 when {
+                    UI.songMenuTrack != null -> { UI.songMenuTrack = null; UI.songMenuContext = null }
                     UI.artistAlbumOpen != null -> UI.artistAlbumOpen = null
                     UI.artistOpen != null -> { UI.artistOpen = null; UI.artistAlbumOpen = null }
                     UI.albumOpen != null -> closeAlbumWithFlight()
@@ -465,6 +466,9 @@ private fun Root() {
                     onDone = { if (UI.flight?.token == flight.token) UI.flight = null },
                 )
             }
+
+            // 全局歌曲操作面板（红心 / 收藏到歌单 / 从歌单移除；无需播放）——最顶层
+            com.cloudy.music.ui.SongActionHost()
             }
             }
         }

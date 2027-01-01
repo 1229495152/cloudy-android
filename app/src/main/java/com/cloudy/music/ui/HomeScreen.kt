@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -268,7 +269,14 @@ private fun DeckCard(
 }
 
 @Composable
-fun TrackRow(t: Track, index: Int = -1, compact: Boolean = false, onClick: () -> Unit) {
+fun TrackRow(
+    t: Track,
+    index: Int = -1,
+    compact: Boolean = false,
+    /** 在自建歌单详情页内传入，操作面板会多出「从《本歌单》移除」。 */
+    menuContext: com.cloudy.music.SongMenuContext? = null,
+    onClick: () -> Unit,
+) {
     val p = LocalCloudyPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -290,6 +298,19 @@ fun TrackRow(t: Track, index: Int = -1, compact: Boolean = false, onClick: () ->
             Label(t.artists + " · " + t.album, if (compact) 10 else 11, color = p.muted, maxLines = 1)
         }
         Label(fmtDuration(t.durationMs), if (compact) 10 else 11, color = p.faint)
+        // 行尾「⋯」：不播放也能喜欢 / 收藏到歌单 / 从歌单移除
+        Box(
+            Modifier.size(if (compact) 26.dp else 32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    com.cloudy.music.openSongMenu(t, menuContext)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.MoreVert, contentDescription = "歌曲操作",
+                tint = p.faint, modifier = Modifier.size(if (compact) 17.dp else 19.dp),
+            )
+        }
     }
 }
 

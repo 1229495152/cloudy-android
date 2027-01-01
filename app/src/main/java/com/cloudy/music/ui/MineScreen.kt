@@ -286,20 +286,33 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
     var tracks by remember(ref.id) { mutableStateOf<List<com.cloudy.music.Track>>(emptyList()) }
     var loading by remember(ref.id) { mutableStateOf(true) }
     var err by remember(ref.id) { mutableStateOf<String?>(null) }
+    var firstLoad by remember(ref.id) { mutableStateOf(true) }
 
-    LaunchedEffect(ref.id) {
-        loading = true; err = null
+    // 是否是自己创建、可编辑的普通歌单（「我喜欢的音乐」/ 他人歌单 / 最近播放不可改名删除）
+    val info = Account.playlists.firstOrNull { it.id == ref.id || (ref.id == -1L && it.specialType == 5) }
+    val editable = ref.id > 0L && info?.own == true && info.specialType == 0
+    var title by remember(ref.id) { mutableStateOf(info?.name?.ifBlank { ref.name } ?: ref.name) }
+    var description by remember(ref.id) { mutableStateOf(info?.description ?: "") }
+    LaunchedEffect(info?.name) { if (!info?.name.isNullOrBlank()) title = info.name }
+    LaunchedEffect(info?.description) { if (info != null) description = info.description }
+    var editOpen by remember(ref.id) { mutableStateOf(false) }
+    val menuCtx = if (editable) com.cloudy.music.SongMenuContext(ref.id, title, true) else null
+
+    // 账号歌单有增删改（UI.playlistRevision 变化）时自动重新拉取当前曲目
+    LaunchedEffect(ref.id, UI.playlistRevision) {
+        if (firstLoad) loading = true
+        err = null
         try {
             tracks = withContext(Dispatchers.IO) {
                 when (ref.id) {
                     -1L -> {
                         // 我喜欢的音乐：优先用账号里的「我喜欢的音乐」歌单本身（specialType=5）拉曲目，
                         // 与普通歌单走同一接口，顺序与网易云里看到的一致（最新喜欢的在最上面）。
-                        val likedId = com.cloudy.music.Account.playlists.firstOrNull { it.specialType == 5 }?.id
+                        val likedId = Account.playlists.firstOrNull { it.specialType == 5 }?.id
                         if (likedId != null) {
                             com.cloudy.music.NetEase.playlist(likedId).second
                         } else {
-                            val uid = com.cloudy.music.Account.profile?.uid ?: return@withContext emptyList()
+                            val uid = Account.profile?.uid ?: return@withContext emptyList()
                             val ids = com.cloudy.music.NetEase.likedIds(uid)
                             com.cloudy.music.NetEase.songsByIds(ids)
                         }
@@ -310,6 +323,7 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
             }
         } catch (e: Exception) { err = e.message }
         loading = false
+        firstLoad = false
     }
 
     val wideLayout = LocalWideLayout.current
@@ -324,7 +338,7 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
         animationSpec = tween(320),
         label = "playlistBottomPad",
     )
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    Box(Modifier.fillMaxSize().background(p.bg).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
         Column(
             Modifier.fillMaxSize()
                 .then(if (wideLayout) Modifier.statusBarsPadding() else Modifier)
@@ -334,39 +348,63 @@ fun PlaylistScreen(ref: PlaylistRef, onClose: () -> Unit) {
                     start = 16.dp, end = 16.dp,
                 )
         ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("‹ 返回", 15, FontWeight.SemiBold, color = p.accent, modifier = Modifier.clickable { onClose() })
-            Spacer(Modifier.weight(1f))
-            Label("${tracks.size} 首", 11, color = p.faint)
-        }
-        Spacer(Modifier.height(6.dp))
-        Label(ref.name, 24, FontWeight.Bold, maxLines = 1, letterSpacing = (-0.4).sp)
-        Spacer(Modifier.height(8.dp))
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(color = p.accent)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("‹ 返回", 15, FontWeight.SemiBold, color = p.accent, modifier = Modifier.clickable { onClose() })
+                Spacer(Modifier.weight(1f))
+                if (editable) {
+                    PressableCapsule(onClick = { editOpen = true }) {
+                        Label("编辑歌单", 12, FontWeight.SemiBold, color = p.accent)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Label("${tracks.size} 首", 11, color = p.faint)
             }
-            err != null -> Label("加载失败：$err", 12, color = p.muted)
-            tracks.isEmpty() -> Label(if (ref.id == -2L) "最近播放（暂无数据）" else "这个歌单还没有歌", 13, color = p.muted)
-            wideLayout -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                // 横屏：两列展示歌曲，把左侧歌单栏让出来的宽度用满
-                itemsIndexed(tracks) { i, t ->
-                    TrackRow(t, i, onClick = { com.cloudy.music.Player.setQueue(tracks, i) })
+            Spacer(Modifier.height(6.dp))
+            Label(title, 24, FontWeight.Bold, maxLines = 1, letterSpacing = (-0.4).sp)
+            if (description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Label(description, 12, color = p.muted, maxLines = 2)
+            }
+            if (editable) {
+                Spacer(Modifier.height(3.dp))
+                Label("点歌曲行尾「⋯」可无需播放直接移出本歌单 / 收藏到其他歌单；右上角「编辑歌单」可改名、改简介或删除", 10, color = p.faint, maxLines = 2)
+            }
+            Spacer(Modifier.height(8.dp))
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(color = p.accent)
+                }
+                err != null -> Label("加载失败：$err", 12, color = p.muted)
+                tracks.isEmpty() -> Label(if (ref.id == -2L) "最近播放（暂无数据）" else "这个歌单还没有歌，去首页 / 歌手页点歌曲行尾「⋯」收藏进来吧", 13, color = p.muted)
+                wideLayout -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // 横屏：两列展示歌曲，把左侧歌单栏让出来的宽度用满
+                    itemsIndexed(tracks) { i, t ->
+                        TrackRow(t, i, menuContext = menuCtx, onClick = { com.cloudy.music.Player.setQueue(tracks, i) })
+                    }
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(tracks.size) { i ->
+                        TrackRow(tracks[i], i, menuContext = menuCtx, onClick = { com.cloudy.music.Player.setQueue(tracks, i) })
+                    }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(tracks.size) { i ->
-                    TrackRow(tracks[i], i, onClick = { com.cloudy.music.Player.setQueue(tracks, i) })
-                }
-            }
-        }
         }
         // 迷你播放器由 Root 层全局单实例绘制（普通页面 / 歌单页共用同一个，随页面状态平滑移动）
         // 这里只负责通过 bottomPad 给底部迷你播放器留出空间
+        if (editOpen) {
+            PlaylistEditDialog(
+                id = ref.id,
+                initialName = title,
+                initialDesc = description,
+                onDismiss = { editOpen = false },
+                onSaved = { n, d -> title = n; description = d; editOpen = false },
+                onDeleted = { editOpen = false; onClose() },
+            )
+        }
     }
 }

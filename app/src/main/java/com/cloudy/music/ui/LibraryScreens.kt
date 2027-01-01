@@ -179,7 +179,12 @@ fun AlbumScreen(ref: AlbumRef, onClose: () -> Unit, onOpenArtist: (Long, String)
     fun playAll() { detail?.let { if (it.songs.isNotEmpty()) Player.setQueue(it.songs, 0) } }
     fun playShuffle() { detail?.let { if (it.songs.isNotEmpty()) Player.setQueue(it.songs.shuffled(), 0) } }
 
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    // 根容器消费一切未被具体控件接住的触摸：防止从歌单 / 播放页进入后，点分页条空隙或空白处
+    // 穿透到下层 PlaylistScreen 的歌曲行而误切歌。
+    Box(
+        Modifier.fillMaxSize().background(p.bg)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+    ) {
         if (wide) {
             // —— 横屏：左 38% 专辑资料（竖向稳定排版），右 62% 曲目列表（各自滚动，互不挤压）——
             Row(
@@ -645,7 +650,12 @@ fun ArtistScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    // 根容器消费一切未被具体控件接住的触摸：防止从歌单 / 播放页进入后，点分页条空隙或空白处
+    // 穿透到下层 PlaylistScreen 的歌曲行而误切歌。
+    Box(
+        Modifier.fillMaxSize().background(p.bg)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+    ) {
         if (wide) {
             Row(
                 Modifier.fillMaxSize().statusBarsPadding()

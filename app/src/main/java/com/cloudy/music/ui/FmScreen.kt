@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -201,6 +203,19 @@ fun FmScreen() {
                 Label(tr.artists, 11, FontWeight.Normal, p.muted, maxLines = 1)
             }
             Label(formatFmDuration(tr.durationMs), 11, FontWeight.Normal, p.faint)
+            // 行尾「⋯」：无需播放即可喜欢 / 收藏到歌单 / 从歌单移除
+            Box(
+                Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        com.cloudy.music.openSongMenu(tr)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.MoreVert, contentDescription = "歌曲操作",
+                    tint = p.faint, modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 

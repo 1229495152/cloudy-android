@@ -10,10 +10,15 @@
 
 ---
 
-## 最新更新：v2.1.30
+## 最新更新：v2.1.31
 
 > **特别鸣谢：B站用户 亚星纤维**
 
+- **修复从歌单进入歌手主页后点分页条误切歌**：ArtistScreen / AlbumScreen / PlaylistScreen 根容器统一消费空白与间隙触摸，不再穿透到下层歌单曲目行；真机从歌单《666》进 Lindsey Stirling 主页切「全部歌曲 / 专辑」分页，播放始终停在《Underground》。
+- **歌曲行尾「⋯」操作面板（无需播放）**：首页台历/榜单、歌单、专辑、歌手页（热门/全部歌曲）、私人 FM、搜索结果的每首歌行尾新增「⋯」，底部弹性面板可直接 喜欢/取消喜欢、收藏到歌单（自动核对已收藏状态，点按切换加入/移出）、从当前自建歌单移除、当场新建歌单并收藏。
+- **编辑歌单**：自建歌单详情页右上角「编辑歌单」→ 修改名称（≤40 字）、修改简介（≤300 字）、删除歌单（二次确认）；歌单页显示简介；我喜欢的音乐 / 他人歌单不显示编辑入口。
+- **网易云写接口**：新增标准 weapi 加密（AES-CBC ×2 + RSA）实现 新建歌单 / 改名（EAPI，失败回退 weapi）/ 改简介 / 删除歌单 / 加删歌曲；真机真实账号完成 新建→加歌→移出→改名改简介→删除 全流程并清空测试歌单。
+- v2.1.30：**播放页右上角「⋯」液态玻璃小气泡**
 - **播放页右上角「⋯」液态玻璃小气泡**：弹性弹出/收回动画；集成 播放页背景（静态/烟雾/丝绸/光斑/极光/星空/深海/波纹/月夜，切换为约 480ms 淡入淡出）、音质（标准→超清母带）、网易云热评开关；兼容版深色渐变玻璃，墨水屏实色高对比。
 - **果冻胶囊分段控件**：SegmentedControl 重写为单滑块，位置/宽度/高度用不同阻尼 spring 滑动，途中拉伸挤压、到达过冲回弹；小窗背景/音质、设置页全部分段、歌手页分页通用。
 - **专辑详情页 / 歌手主页 + 共享元素转场**：点封面进专辑（封面从播放页飞到专辑头部，落位后标题/艺人/按钮/简介/曲目错峰上浮淡入；关闭时封面飞回迷你播放器）；点歌手进主页（页面推出回弹、头像弹性 pop 回正、资料/按钮/分页依次浮现）；横屏左右分栏（左资料竖向稳定排版、右内容整块高度滚动），长文字不再挤来挤去。
@@ -56,7 +61,7 @@
 - **歌词放大**：车载 / 横屏完整播放页当前行 26→34sp（邻近 17→21、远端 13→15）；竖屏播放页 22→26sp（邻近 14→16、远端 11→12）。
 - **匿名取流兜底**：web 匿名接口被风控（-462）时退回 EAPI 协议取流，未登录也能播放非 VIP 歌曲。
 - v2.1.15：横屏 / 车载布局重做、媒体键 / MediaSession、超宽车机屏幕（1920×720）缩放、车载「我喜欢的音乐」排序修复、**主力版专属**点歌「果冻入仓」动画。
-- 完整说明：[`docs/UPDATE-2.1.30.md`](docs/UPDATE-2.1.30.md)（历史：[`docs/UPDATE-2.1.28.md`](docs/UPDATE-2.1.28.md)、[`docs/UPDATE-2.1.27.md`](docs/UPDATE-2.1.27.md)、[`docs/UPDATE-2.1.26.md`](docs/UPDATE-2.1.26.md)、[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)、[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
+- 完整说明：[`docs/UPDATE-2.1.31.md`](docs/UPDATE-2.1.31.md)（历史：[`docs/UPDATE-2.1.30.md`](docs/UPDATE-2.1.30.md)、[`docs/UPDATE-2.1.28.md`](docs/UPDATE-2.1.28.md)、[`docs/UPDATE-2.1.27.md`](docs/UPDATE-2.1.27.md)、[`docs/UPDATE-2.1.26.md`](docs/UPDATE-2.1.26.md)、[`docs/UPDATE-2.1.25.md`](docs/UPDATE-2.1.25.md)、[`docs/UPDATE-2.1.24.md`](docs/UPDATE-2.1.24.md)、[`docs/UPDATE-2.1.23.md`](docs/UPDATE-2.1.23.md)、[`docs/UPDATE-2.1.22.md`](docs/UPDATE-2.1.22.md)、[`docs/UPDATE-2.1.21.md`](docs/UPDATE-2.1.21.md)、[`docs/UPDATE-2.1.16.md`](docs/UPDATE-2.1.16.md)、[`docs/UPDATE-2.1.15.md`](docs/UPDATE-2.1.15.md)）
 
 ---
 
@@ -135,14 +140,14 @@ Cloudy 安卓版是一个把桌面端 Cloudy 的界面语言、动效与着色�
 
 | 版本 | 适用系统 | 包名 | minSdk | 安装包 |
 |---|---|---|---|---|
-| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.30.apk`](dist/cloudy-android12-v2.1.30.apk) |
-| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.30.apk`](dist/cloudy-compat-android6-11-v2.1.30.apk) |
-| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.30-eink.apk`](dist/cloudy-eink-v2.1.30-eink.apk) |
+| **主力版**（Compose 完整版） | Android 12+ | `com.cloudy.music` | 31 | [`dist/cloudy-android12-v2.1.31.apk`](dist/cloudy-android12-v2.1.31.apk) |
+| **兼容版**（Compose，API 降级保护） | Android 6.0–11 | `com.cloudy.music.compat` | 23 | [`dist/cloudy-compat-android6-11-v2.1.31.apk`](dist/cloudy-compat-android6-11-v2.1.31.apk) |
+| **墨水屏版**（独立包，可与上面版本共存） | Android 6.0+ | `com.cloudy.music.eink` | 23 | [`dist/cloudy-eink-v2.1.31-eink.apk`](dist/cloudy-eink-v2.1.31-eink.apk) |
 | **经典版**（原生 View，无 Compose） | Android 4.4–5.x（4.4+） | `com.cloudy.music.classic` | 19 | [`dist/cloudy-classic-android4.4-v1.0.apk`](dist/cloudy-classic-android4.4-v1.0.apk) |
 
 - 三个包使用不同包名（`com.cloudy.music` / `.compat` / `.classic`），可以**同时安装**在同一台设备上。
 - 兼容版与经典版使用独立的 legacy 签名（`cloudy-legacy.jks`，测试签名不随仓库分发），主力版使用 debug 签名构建的 release 包。
-- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.30.apk`。
+- 安装：手机打开 APK 即可；或 `adb install -r dist/cloudy-android12-v2.1.31.apk`。
 - 兼容版 vs 经典版：兼容版保留完整功能（着色器、液态玻璃、私人FM、评论、桌面歌词）；经典版为 Android 4.4 老设备准备，只保留每日推荐、搜索、播放控制、逐行歌词与 Cookie 登录。
 
 ### 安装后能做什么（快速上手）

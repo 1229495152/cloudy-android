@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -261,6 +262,18 @@ private fun SearchResultRow(t: Track, index: Int, onClick: () -> Unit) {
             Label(t.artists + " · " + t.album, 11, color = p.muted, maxLines = 1)
         }
         Label(fmtDuration(t.durationMs), 11, color = p.faint)
+        Box(
+            Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                    com.cloudy.music.openSongMenu(t)
+                },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                Icons.Rounded.MoreVert, contentDescription = "歌曲操作",
+                tint = p.faint, modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }
 

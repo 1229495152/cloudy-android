@@ -706,6 +706,7 @@ object NetEase {
                 playCount = p.optLong("playCount"),
                 own = creator?.optLong("userId") == uid,
                 specialType = p.optInt("specialType"),
+                description = if (p.isNull("description")) "" else p.optString("description"),
             )
         }
     }
@@ -754,6 +755,8 @@ object NetEase {
         return PlaylistInfo(
             id = r.optLong("id"), name = optString(r, "name"), cover = optString(r, "coverImgUrl"),
             trackCount = r.optInt("trackCount"), playCount = r.optLong("playCount"), own = false,
+            specialType = r.optInt("specialType"),
+            description = if (r.isNull("description")) "" else r.optString("description"),
         )
     }
 
@@ -839,6 +842,134 @@ object NetEase {
             mapOf("trackId" to songId.toString(), "userid" to uid.toString(), "like" to like.toString()),
         )
         return j.optInt("code") == 200
+    }
+
+    // ------------------------------------------------------------ 歌单编辑（weapi 网页加密）
+
+    private const val WEB_IV = "0102030405060708"
+    private const val WEB_PRESET_KEY = "0CoJUm6Qyw8W8jud"
+    private const val WEB_BASE62 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    private const val WEB_PUBLIC_KEY_B64 =
+        "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
+
+    private fun aesCbcBase64(text: String, key: String): String {
+        val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(key.toByteArray(Charsets.UTF_8), "AES"),
+            javax.crypto.spec.IvParameterSpec(WEB_IV.toByteArray(Charsets.UTF_8)),
+        )
+        return android.util.Base64.encodeToString(cipher.doFinal(text.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
+    }
+
+    /** weapi 裸 RSA：把倒序的 16 字节 secretKey 右对齐放进 128 字节块，RSA/NoPadding 加密后转 256 位小写 hex。 */
+    private fun rsaEncryptWeb(reversedKey: String): String {
+        val raw = android.util.Base64.decode(WEB_PUBLIC_KEY_B64, android.util.Base64.DEFAULT)
+        val pub = java.security.KeyFactory.getInstance("RSA").generatePublic(java.security.spec.X509EncodedKeySpec(raw))
+        val cipher = runCatching { javax.crypto.Cipher.getInstance("RSA/None/NoPadding") }
+            .getOrElse { javax.crypto.Cipher.getInstance("RSA/ECB/NoPadding") }
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, pub)
+        val block = ByteArray(128)
+        val data = reversedKey.toByteArray(Charsets.UTF_8)
+        System.arraycopy(data, 0, block, 128 - data.size, data.size)
+        val enc = cipher.doFinal(block)
+        return enc.joinToString("") { "%02x".format(it) }
+    }
+
+    /** 标准 weapi 加密 POST（AES-CBC 两次 + RSA），用于歌单新建 / 改名 / 简介 / 删除 / 加删歌曲。 */
+    private fun weapiPost(path: String, data: JSONObject): JSONObject {
+        val payload = JSONObject()
+        val it = data.keys()
+        while (it.hasNext()) { val k = it.next(); payload.put(k, data.get(k)) }
+        val csrf = cookieField("__csrf")
+        if (!payload.has("csrf_token")) payload.put("csrf_token", csrf)
+        val rnd = java.security.SecureRandom()
+        val secretKey = (0 until 16).map { WEB_BASE62[rnd.nextInt(WEB_BASE62.length)] }.joinToString("")
+        val first = aesCbcBase64(payload.toString(), WEB_PRESET_KEY)
+        val params = aesCbcBase64(first, secretKey)
+        val encSecKey = rsaEncryptWeb(secretKey.reversed())
+        val url = java.net.URL(BASE + path.replace("/api/", "/weapi/"))
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            AndroidTls12.enable(this)
+            connectTimeout = 15000
+            readTimeout = 20000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+            if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+        }
+        try {
+            val body = "params=" + java.net.URLEncoder.encode(params, "UTF-8") +
+                "&encSecKey=" + java.net.URLEncoder.encode(encSecKey, "UTF-8")
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            return JSONObject(text)
+        } finally { conn.disconnect() }
+    }
+
+    private fun logPlaylistOp(op: String, j: JSONObject?) {
+        android.util.Log.d(
+            "CloudyPlaylistEdit",
+            "$op -> code=${j?.optInt("code")} msg=${j?.optString("message")?.ifBlank { j.optString("msg") }} raw=${j?.toString()?.take(300)}",
+        )
+    }
+
+    /** 新建歌单，返回新歌单 id（失败返回 null）。 */
+    fun createPlaylist(name: String): Long? {
+        val j = runCatching {
+            weapiPost("/api/playlist/create", JSONObject().put("name", name).put("privacy", 0).put("type", "NORMAL"))
+        }.onFailure { logPlaylistOp("create FAIL", null) }.getOrNull()
+        logPlaylistOp("create", j)
+        if (j?.optInt("code") == 200) {
+            val id = j.optLong("id").takeIf { it > 0L } ?: j.optJSONObject("playlist")?.optLong("id") ?: 0L
+            if (id > 0L) return id
+        }
+        return null
+    }
+
+    /** 修改歌单名称：优先 EAPI /api/playlist/update/name，失败回退 weapi /api/playlist/update。 */
+    fun updatePlaylistName(id: Long, name: String): Boolean {
+        val e = runCatching { eapiPost("/api/playlist/update/name", JSONObject().put("id", id).put("name", name)) }.getOrNull()
+        logPlaylistOp("rename(eapi)", e?.json)
+        if (e?.json?.optInt("code") == 200) return true
+        val w = runCatching { weapiPost("/api/playlist/update/name", JSONObject().put("id", id).put("name", name)) }.getOrNull()
+            ?: runCatching { weapiPost("/api/playlist/update", JSONObject().put("id", id).put("name", name)) }.getOrNull()
+        logPlaylistOp("rename(weapi)", w)
+        return w?.optInt("code") == 200
+    }
+
+    /** 修改歌单简介。 */
+    fun updatePlaylistDesc(id: Long, desc: String): Boolean {
+        val j = runCatching { weapiPost("/api/playlist/desc/update", JSONObject().put("id", id).put("desc", desc)) }.getOrNull()
+        logPlaylistOp("desc", j)
+        return j?.optInt("code") == 200
+    }
+
+    /** 删除自己的歌单。 */
+    fun deletePlaylist(id: Long): Boolean {
+        val j = runCatching { weapiPost("/api/playlist/remove", JSONObject().put("ids", "[$id]")) }.getOrNull()
+        logPlaylistOp("delete", j)
+        return j?.optInt("code") == 200
+    }
+
+    /** 歌单加 / 删歌曲（op = add / del；一次可传多首）。 */
+    fun editPlaylistTracks(pid: Long, songIds: List<Long>, add: Boolean): Boolean {
+        if (pid <= 0L || songIds.isEmpty()) return false
+        val arr = JSONArray()
+        songIds.forEach { arr.put(it.toString()) }
+        val data = JSONObject()
+            .put("op", if (add) "add" else "del")
+            .put("pid", pid)
+            .put("trackIds", arr.toString())
+            .put("imme", "true")
+        val j = runCatching { weapiPost("/api/playlist/manipulate/tracks", data) }.getOrNull()
+        logPlaylistOp(if (add) "addTracks" else "delTracks", j)
+        return j?.optInt("code") == 200
     }
 
     /** 以当前登录账号发评论；失败抛出带服务端 msg 的异常。 */

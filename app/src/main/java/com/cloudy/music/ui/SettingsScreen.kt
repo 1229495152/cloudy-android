@@ -363,8 +363,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             DividerLine()
             SettingsRow(
                 "关于",
-                if (com.cloudy.music.EInk.enabled) "Cloudy 墨水屏版 v2.1.30-eink · 源自 nya-owo/cloudy（AGPL-3.0）"
-                else "Cloudy 安卓版 v2.1.30 · 源自 nya-owo/cloudy（AGPL-3.0）",
+                if (com.cloudy.music.EInk.enabled) "Cloudy 墨水屏版 v2.1.31-eink · 源自 nya-owo/cloudy（AGPL-3.0）"
+                else "Cloudy 安卓版 v2.1.31 · 源自 nya-owo/cloudy（AGPL-3.0）",
             ) {}
         }
     }

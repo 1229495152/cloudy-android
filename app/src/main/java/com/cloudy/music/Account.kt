@@ -47,6 +47,8 @@ data class PlaylistInfo(
     val playCount: Long,
     val own: Boolean,
     val specialType: Int = 0,
+    /** 歌单简介（编辑歌单时回填）。 */
+    val description: String = "",
 )
 
 /** 账号状态（登录 / 音乐库 / 会员）。 */
@@ -88,6 +90,56 @@ object Account {
         if (!ok) {
             likedIds = if (wasLiked) likedIds + songId else likedIds - songId
         }
+        return ok
+    }
+
+    // ------------------------------------------------------------ 歌单编辑（新建 / 改名 / 简介 / 删除 / 加删歌曲）
+
+    /** 可编辑的歌单：自己创建且不是「我喜欢的音乐」等特殊歌单。 */
+    fun editablePlaylists(): List<PlaylistInfo> = playlists.filter { it.own && it.specialType == 0 && it.id > 0L }
+
+    suspend fun createPlaylist(name: String): Long? {
+        val nm = name.trim()
+        val id = withContext(Dispatchers.IO) { runCatching { NetEase.createPlaylist(nm) }.getOrNull() }
+        if (id != null) {
+            runCatching { refresh() }
+            // 服务端歌单列表偶尔有延迟：乐观插入新歌单，保证操作面板 / 我的页立即可见
+            if (playlists.none { it.id == id }) {
+                playlists = listOf(PlaylistInfo(id, nm, "", 0, 0, own = true)) + playlists
+            }
+        }
+        return id
+    }
+
+    suspend fun updatePlaylistInfo(id: Long, oldName: String, newName: String, oldDesc: String, newDesc: String): Boolean {
+        var ok = true
+        if (newName != oldName) ok = withContext(Dispatchers.IO) { runCatching { NetEase.updatePlaylistName(id, newName) }.getOrDefault(false) } && ok
+        if (newDesc != oldDesc) ok = withContext(Dispatchers.IO) { runCatching { NetEase.updatePlaylistDesc(id, newDesc) }.getOrDefault(false) } && ok
+        if (ok) {
+            playlists = playlists.map { if (it.id == id) it.copy(name = newName, description = newDesc) else it }
+            runCatching { refresh() }
+        }
+        return ok
+    }
+
+    suspend fun deletePlaylist(id: Long): Boolean {
+        val ok = withContext(Dispatchers.IO) { runCatching { NetEase.deletePlaylist(id) }.getOrDefault(false) }
+        if (ok) {
+            playlists = playlists.filterNot { it.id == id }
+            runCatching { refresh() }
+        }
+        return ok
+    }
+
+    suspend fun addSongToPlaylist(pid: Long, songId: Long): Boolean {
+        val ok = withContext(Dispatchers.IO) { runCatching { NetEase.editPlaylistTracks(pid, listOf(songId), true) }.getOrDefault(false) }
+        if (ok) runCatching { refresh() }
+        return ok
+    }
+
+    suspend fun removeSongFromPlaylist(pid: Long, songId: Long): Boolean {
+        val ok = withContext(Dispatchers.IO) { runCatching { NetEase.editPlaylistTracks(pid, listOf(songId), false) }.getOrDefault(false) }
+        if (ok) runCatching { refresh() }
         return ok
     }
 

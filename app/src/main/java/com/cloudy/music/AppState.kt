@@ -60,6 +60,15 @@ data class AlbumRef(val id: Long, val name: String, val cover: String = "", val 
 /** 歌手详情页引用（播放页点歌手名 / 专辑页点艺人进入）。 */
 data class ArtistRef(val id: Long, val name: String)
 
+/** 打开歌曲操作面板时所在歌单上下文（在自建歌单详情页内才提供「从本歌单移除」）。 */
+data class SongMenuContext(val playlistId: Long, val playlistName: String, val editable: Boolean)
+
+/** 任意歌曲行点「⋯」：打开全局歌曲操作面板（不播放即可红心 / 收藏到歌单 / 移除）。 */
+fun openSongMenu(track: Track, context: SongMenuContext? = null) {
+    UI.songMenuTrack = track
+    UI.songMenuContext = context
+}
+
 /**
  * 共享封面飞行（NowPlaying 封面 → 专辑页封面；关闭专辑时 专辑封面 → 迷你播放器封面）。
  * from / to 均为窗口根坐标（boundsInRoot）；to 在目标封面完成布局后回填。
@@ -180,6 +189,11 @@ object UI {
     /** 当前专辑页头部封面的根坐标与地址（用于关闭时飞回迷你播放器）。 */
     var albumCoverRect by mutableStateOf<Rect?>(null)
     var albumCoverUrl by mutableStateOf("")
+    /** 全局歌曲操作面板（点歌曲行尾的 ⋯ 打开）：不播放即可喜欢 / 收藏到歌单 / 从歌单移除。 */
+    var songMenuTrack by mutableStateOf<Track?>(null)
+    var songMenuContext by mutableStateOf<SongMenuContext?>(null)
+    /** 歌单内容变更计数：加删歌曲 / 改名 / 删除后自增，打开中的歌单页据此自动刷新。 */
+    var playlistRevision by mutableStateOf(0)
     /** 本次车载模式是否由「横屏自动打开」触发：转回竖屏 / 关掉开关时自动退出，手动退出不重入。 */
     var carAutoEntered by mutableStateOf(false)
     /** 横竖屏切换过渡中：暂时停掉动态背景刷新，把 GPU 留给过渡动画。 */
